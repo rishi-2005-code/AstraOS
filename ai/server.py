@@ -28,7 +28,7 @@ def handler(library, port):
     class Handler(BaseHTTPRequestHandler):
         timeout = 15
 
-        def headers(self, status, mime, length):
+        def send_response_headers(self, status, mime, length):
             self.send_response(status)
             self.send_header("Content-Type",mime)
             self.send_header("Content-Length",str(length))
@@ -44,7 +44,7 @@ def handler(library, port):
 
         def reply(self, status, obj):
             data = json.dumps(obj,ensure_ascii=False).encode("utf-8")
-            self.headers(status,"application/json; charset=utf-8",len(data))
+            self.send_response_headers(status,"application/json; charset=utf-8",len(data))
             self.wfile.write(data)
 
         def trusted(self, write=False):
@@ -69,7 +69,7 @@ def handler(library, port):
                     data = (ROOT/path).read_bytes()
                 except OSError:
                     return self.reply(404,{"error":"Asset missing"})
-                self.headers(200,mime,len(data))
+                self.send_response_headers(200,mime,len(data))
                 self.wfile.write(data)
             elif self.path == "/api/status":
                 self.reply(200,library.model.status())
