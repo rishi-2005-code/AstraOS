@@ -1,4 +1,33 @@
-# AstraOS 0.1
+# AstraOS 0.2 — AI Edition
+
+AstraOS is an independent Windows-inspired desktop prototype with an AI-native browser desktop and an experimental, separate Linux framebuffer desktop.
+
+## Run Astra Intelligence (macOS, Linux or Windows)
+
+Install Python 3.10+ and [Ollama](https://ollama.com/). The AI backend uses Python's standard library only.
+
+```bash
+git clone https://github.com/rishi-2005-code/AstraOS.git
+cd AstraOS
+ollama pull qwen2.5:3b
+ollama pull nomic-embed-text
+python3 ai/server.py
+```
+
+Start Ollama separately if it is not already running (`ollama serve`). Open **http://127.0.0.1:8765**, launch **Astra Intelligence** from Start or the taskbar, and import a text document. Select hybrid vector search before indexing if you want embeddings. Ask a question in RAG mode; expand the retrieved evidence to verify the citations. Keyword search and indexing work even when Ollama is offline (leave hybrid unchecked). General chat does not use the document library. The assistant does not execute host commands.
+
+Configuration: set `ASTRA_CHAT_MODEL` or `ASTRA_EMBED_MODEL` before starting the server to use different installed Ollama models. Re-index existing documents after changing the embedding model. Use `--db /path/to/knowledge.sqlite3` to override the default database at `~/.astraos/knowledge.sqlite3`. The database is plaintext, not encrypted; deleting a document removes its active indexed chunks, but is not secure erasure. The local model can still hallucinate, and citation IDs alone do not guarantee factual entailment. Document instructions are treated as untrusted data, but this is not a guarantee against prompt injection. Do not expose this server publicly: it assumes a trusted local user, binds only to IPv4 loopback and has no multi-user authentication.
+
+### Verify
+
+```bash
+python3 -m unittest discover -s tests -v
+node --check ai/assistant.js
+```
+
+Tests use a fake model, so they require no model downloads. A real Ollama installation is required to evaluate generation and embeddings end-to-end. The native Linux boot prototype does not currently run the AI backend; AI features run in the browser desktop. PDF and DOCX parsing, actual OS-level automation, voice control and Windows app compatibility are future work.
+
+## Original desktop and native prototype (v0.1)
 
 Independent Windows-inspired desktop project, with two separate implementations.
 
