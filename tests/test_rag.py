@@ -75,6 +75,25 @@ class RagTests(unittest.TestCase):
         self.assertIn("[unverified citation]",result["answer"])
         self.assertIn("untrusted data",self.model.messages[0]["content"])
 
+    def test_inconsistent_embedding_batches_preserve_existing_document(self):
+        self.library.ingest("energy.txt","Original solar note",True)
+        calls = []
+        def inconsistent(texts):
+            calls.append(len(texts))
+            return [[1.0,0.1] if len(calls)==1 else [1.0,0.1,0.2] for _ in texts]
+        self.model.embed = inconsistent
+        with self.assertRaisesRegex(RuntimeError,"dimensions changed"):
+            self.library.ingest("energy.txt","battery " * 3000,True)
+        self.assertGreater(len(calls),1)
+        self.assertEqual(self.library.search("solar")[0]["text"],"Original solar note")
+        self.assertEqual(self.library.search("battery"),[])
+
+    def test_incomplete_embedding_batch_does_not_create_document(self):
+        self.model.embed = lambda texts: []
+        with self.assertRaisesRegex(RuntimeError,"wrong number"):
+            self.library.ingest("incomplete.txt","solar",True)
+        self.assertEqual(self.library.list(),[])
+
     def test_no_evidence_avoids_llm(self):
         result=self.library.ask("nonexistent")
         self.assertEqual(result["mode"],"search")

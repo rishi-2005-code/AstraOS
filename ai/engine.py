@@ -155,7 +155,16 @@ class Library:
         vectors = []
         if semantic:
             for i in range(0,len(parts),16):
-                vectors.extend(self.model.embed(parts[i:i+16]))
+                batch = parts[i:i+16]
+                embedded = self.model.embed(batch)
+                if not isinstance(embedded,list) or len(embedded) != len(batch):
+                    raise RuntimeError("Embedding batch returned the wrong number of vectors")
+                for vector in embedded:
+                    if not isinstance(vector,list) or not vector:
+                        raise RuntimeError("Empty or invalid embedding vector")
+                    if vectors and len(vector) != len(vectors[0]):
+                        raise RuntimeError("Embedding dimensions changed during document indexing")
+                    vectors.append(vector)
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             count = db.execute("SELECT count(*) FROM chunks WHERE source != ?",(name,)).fetchone()[0]
