@@ -8,7 +8,7 @@ from threading import BoundedSemaphore
 from engine import Library, Ollama
 from agents import research
 from media import Speech, vision
-from security import scan_url, scan_file
+from security import scan_url, scan_file, explain
 from actions import Actions
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -80,7 +80,7 @@ def handler(library, port):
         def do_POST(self):
             if not self.trusted(write=True):
                 return
-            if self.path not in ("/api/ingest","/api/delete","/api/search","/api/ask","/api/agent","/api/vision","/api/speech","/api/scan-url","/api/scan-file","/api/action-plan","/api/action-propose","/api/action-execute"):
+            if self.path not in ("/api/ingest","/api/delete","/api/search","/api/ask","/api/agent","/api/vision","/api/speech","/api/scan-url","/api/scan-file","/api/action-plan","/api/action-propose","/api/action-execute","/api/scan-explain"):
                 return self.reply(404,{"error":"Not found"})
             if self.headers.get_content_type() != "application/json":
                 return self.reply(415,{"error":"Use application/json"})
@@ -112,6 +112,8 @@ def handler(library, port):
                     result = scan_url(data.get("url"))
                 elif self.path == "/api/scan-file":
                     result = scan_file(data.get("name"),data.get("data"))
+                elif self.path == "/api/scan-explain":
+                    result = explain(library.model,data.get("report"))
                 elif self.path == "/api/action-plan":
                     result = actions.plan(library.model,data.get("question"))
                 elif self.path == "/api/action-propose":
