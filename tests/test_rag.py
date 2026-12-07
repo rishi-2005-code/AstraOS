@@ -1,4 +1,5 @@
 import sys
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -45,6 +46,20 @@ class RagTests(unittest.TestCase):
         self.assertEqual(self.library.search("solar"),[])
         self.assertEqual(self.library.delete("energy.txt")["deleted"],1)
         self.assertEqual(len(self.library.list()),1)
+
+    def test_connection_closed_and_rollback(self):
+        with self.assertRaisesRegex(RuntimeError, "rollback"):
+            with self.library.connect() as db:
+                db.execute("INSERT INTO chunks VALUES ('temp', 0, 'text', NULL, NULL)")
+                raise RuntimeError("rollback")
+        with self.assertRaises(sqlite3.ProgrammingError):
+            db.execute("SELECT 1")
+        self.assertEqual(self.library.list(), [])
+        with self.library.connect() as db:
+            db.execute("INSERT INTO chunks VALUES ('saved', 0, 'text', NULL, NULL)")
+        with self.assertRaises(sqlite3.ProgrammingError):
+            db.execute("SELECT 1")
+        self.assertEqual(self.library.list()[0]["name"], "saved")
 
     def test_persistence(self):
         self.library.ingest("persist","AstraOS local knowledge")

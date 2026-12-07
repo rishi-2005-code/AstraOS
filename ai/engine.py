@@ -7,6 +7,7 @@ import sqlite3
 import urllib.error
 import urllib.request
 from collections import Counter
+from contextlib import contextmanager
 from pathlib import Path
 
 MAX_CHUNKS = 1500
@@ -117,8 +118,14 @@ class Library:
                 vector TEXT, embedding_model TEXT, PRIMARY KEY(source, ordinal));
             """)
 
+    @contextmanager
     def connect(self):
-        return sqlite3.connect(self.path, timeout=15)
+        db = sqlite3.connect(self.path, timeout=15)
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
 
     def ingest(self, name, text, semantic=False):
         if not isinstance(name,str) or not name.strip() or len(name)>240 or any(ord(c)<32 for c in name):
