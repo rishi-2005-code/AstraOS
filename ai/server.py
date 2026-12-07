@@ -1,0 +1,131 @@
+"""Serve AstraOS and its private AI API on IPv4 loopback only."""
+import argparse
+import json
+import os
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import BoundedSemaphore
+from engine import Library, Ollama
+
+ROOT = Path(__file__).resolve().parent.parent
+MAX_REQUEST = 600_000
+STATIC = {"/":("AstraOS.html","text/html; charset=utf-8"),
+          "/AstraOS.html":("AstraOS.html","text/html; charset=utf-8"),
+          "/ai/assistant.js":("ai/assistant.js","text/javascript; charset=utf-8")}
+
+def handler(library, port):
+    host = f"127.0.0.1:{port}"
+    origin = f"http://{host}"
+    slots = BoundedSemaphore(2)
+    class Handler(BaseHTTPRequestHandler):
+        def headers(self, status, mime, length):
+            self.send_response(status)
+            self.send_header("Content-Type",mime)
+            self.send_header("Content-Length",str(length))
+            self.send_header("Cache-Control","no-store")
+            self.send_header("X-Content-Type-Options","nosniff")
+            self.send_header("Referrer-Policy","no-referrer")
+            self.send_header("X-Frame-Options","DENY")
+            self.send_header("Content-Security-Policy",
+                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; "
+                "base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+            self.end_headers()
+
+        def reply(self, status, obj):
+            data = json.dumps(obj,ensure_ascii=False).encode("utf-8")
+            self.headers(status,"application/json; charset=utf-8",len(data))
+            self.wfile.write(data)
+
+        def trusted(self, write=False):
+            if self.headers.get("Host") != host:
+                self.reply(403,{"error":"Invalid host. Open "+origin})
+                return False
+            request_origin = self.headers.get("Origin")
+            if (write and request_origin != origin) or (request_origin and request_origin != origin):
+                self.reply(403,{"error":"Cross-origin request rejected"})
+                return False
+            if self.headers.get("Sec-Fetch-Site") in ("cross-site","same-site"):
+                self.reply(403,{"error":"Cross-site request rejected"})
+                return False
+            return True
+
+        def do_GET(self):
+            if not self.trusted():
+                return
+            if self.path in STATIC:
+                path,mime = STATIC[self.path]
+                try:
+                    data = (ROOT/path).read_bytes()
+                except OSError:
+                    return self.reply(404,{"error":"Asset missing"})
+                self.headers(200,mime,len(data))
+                self.wfile.write(data)
+            elif self.path == "/api/status":
+                self.reply(200,library.model.status())
+            elif self.path == "/api/documents":
+                self.reply(200,{"documents":library.list()})
+            else:
+                self.reply(404,{"error":"Not found"})
+
+        def do_POST(self):
+            if not self.trusted(write=True):
+                return
+            if self.path not in ("/api/ingest","/api/delete","/api/search","/api/ask"):
+                return self.reply(404,{"error":"Not found"})
+            if self.headers.get_content_type() != "application/json":
+                return self.reply(415,{"error":"Use application/json"})
+            try:
+                length = int(self.headers.get("Content-Length","0"))
+                if not 0 < length <= MAX_REQUEST:
+                    return self.reply(413,{"error":"Request size exceeds limit"})
+                data = json.loads(self.rfile.read(length))
+                if not isinstance(data,dict):
+                    raise ValueError("Expected JSON object")
+            except (ValueError,UnicodeError):
+                return self.reply(400,{"error":"Invalid request JSON"})
+            if not slots.acquire(blocking=False):
+                return self.reply(429,{"error":"AI service busy; retry shortly"})
+            try:
+                if self.path == "/api/ingest":
+                    result = library.ingest(data.get("name"),data.get("text"),data.get("semantic",False))
+                elif self.path == "/api/delete":
+                    result = library.delete(data.get("name"))
+                elif self.path == "/api/search":
+                    result = {"sources":library.search(data.get("question"),data.get("semantic",False))}
+                else:
+                    result = library.ask(data.get("question"),data.get("semantic",False),data.get("grounded",True))
+                self.reply(200,result)
+            except ValueError as exc:
+                self.reply(400,{"error":str(exc)})
+            except (RuntimeError,KeyError,TypeError):
+                self.reply(503,{"error":"Model unavailable or invalid response. Check Ollama and the selected models; keyword search works without a model."})
+            except Exception:
+                self.reply(500,{"error":"Local AI service error"})
+            finally:
+                slots.release()
+
+        def log_message(self, format, *args):
+            pass  # Never write document contents or questions into access logs.
+    return Handler
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port",type=int,default=8765)
+    parser.add_argument("--db",default=os.environ.get("ASTRA_DB",str(Path.home()/".astraos"/"knowledge.sqlite3")))
+    args = parser.parse_args()
+    if not 1024 <= args.port <= 65535:
+        parser.error("port must be between 1024 and 65535")
+    os.umask(0o077)
+    lib = Library(args.db,Ollama())
+    server = ThreadingHTTPServer(("127.0.0.1",args.port),handler(lib,args.port))
+    print(f"AstraOS AI desktop: http://127.0.0.1:{args.port}",flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+if __name__ == "__main__":
+    main()
