@@ -1,4 +1,68 @@
-# AstraOS 0.2 — AI Edition
+# AstraOS 0.3 — AI Command Center
+
+AstraOS is a Windows-inspired desktop prototype with a local AI backend and an experimental Debian live/installer build configuration.
+
+## Quick start
+
+Install Python 3.10+ and Ollama. On macOS, Linux or Windows (use python instead of python3 if needed):
+
+```bash
+git clone https://github.com/rishi-2005-code/AstraOS.git
+cd AstraOS
+ollama pull qwen2.5:3b
+ollama pull nomic-embed-text
+ollama pull gemma3:4b
+python3 ai/server.py
+```
+
+Start Ollama separately if it is not running. Open http://127.0.0.1:8765. Astra Intelligence provides general chat, document search and RAG; Astra Command Center provides the advanced features below. The optional vision model consumes additional disk and RAM; pull it only if needed.
+
+| Feature | How to use |
+| --- | --- |
+| Multi-agent RAG | Import documents in Astra Intelligence, then choose Research documents in Command Center. Planner, retriever, writer and reviewer run in a bounded sequence. |
+| Vision | Select PNG/JPEG (2 MiB limit), enter a question, click Analyze image. Model configurable via ASTRA_VISION_MODEL. |
+| JARVIS voice | Install optional local speech support below; record or upload audio and review the transcript before submitting. Speak last answer uses a local system voice when available. |
+| Security center | Inspect a file or URL without executing or visiting it; optional local LLM explanation uses only indicators. Not antivirus. |
+| System actions | Ask for a supported action or choose manually, then confirm its exact description. Supports OS and disk info and launching an installed calculator. No arbitrary shell or elevated privileges. |
+| Smart home | Configure Home Assistant light entities as below. Confirm status/on/off individually. |
+| Windows compatibility | In the experimental native Linux build, use astra-wine with a trusted .exe. Wine compatibility varies; it is not a sandbox. |
+
+### Offline voice configuration
+
+Use a Python virtual environment, then install the optional dependency with `python3 -m pip install -r requirements-voice.txt`. Obtain a CTranslate2 Whisper model (for example Systran/faster-whisper-small from Hugging Face) into a local directory, then set `ASTRA_WHISPER_DIR=/absolute/path/to/model` before starting the server. No automatic model download occurs during transcription. Browser microphone access requires permission. Chromium WebM or uploaded WAV/Ogg are supported; Safari's MP4 recording is not supported. Recording stops after 25 seconds. Voice is push-to-talk, not always listening.
+
+### Home Assistant (optional)
+
+Configure the server environment, not the browser:
+
+```bash
+export ASTRA_HA_URL=http://192.168.1.20:8123
+export ASTRA_HA_LIGHTS=light.office,light.bedroom
+read -rs ASTRA_HA_TOKEN; export ASTRA_HA_TOKEN
+python3 ai/server.py
+```
+
+Replace the example private IPv4 address and light entities with your own. The token is a Home Assistant access token; use a dedicated minimally privileged account where possible, never commit the token. Prefer HTTPS with a valid certificate or a trusted isolated LAN. Only configured light entities and status/on/off operations are accepted. The integration is disabled when no URL/token is configured. Actions use expiring single-use confirmations; the local API assumes a trusted user, not a multi-user or adversarial security boundary.
+
+### Experimental native Linux edition
+
+In a disposable Debian 12 amd64 build VM, install live-build, debootstrap and the usual build prerequisites. Run `sudo bash native/build-live.sh` in a clone. It creates a new build directory, requests a Debian hybrid ISO and live installer, and includes XFCE, Chromium, Python, Wine and AstraOS. The XFCE session autostarts the local backend and browser app as the logged-in user, with the Chromium sandbox enabled. The build does not bundle Ollama or model weights. Install Ollama in the guest separately from its official instructions, then pull the models above; keyword search and security triage are available without Ollama. Boot the resulting ISO in a disposable VM before attempting installation; the installer can erase the selected guest disk. Do not test on your host drive. Apple Silicon users need x86-64 emulation for this build. The ISO has not been built or booted in the development environment.
+
+Reference: https://manpages.debian.org/bookworm/live-build/lb_config.1.en.html and https://live-team.pages.debian.net/live-manual/html/live-manual/customizing-installer.en.html.
+
+### Verification and boundaries
+
+```bash
+python3 -m unittest discover -s tests -v
+node --check ai/assistant.js
+node --check ai/advanced.js
+```
+
+Tests use fake models and fake devices. Actual microphone, real LLM inference, smart lights, Wine apps and native ISO installation require separate testing. RAG citations and model review cannot guarantee correctness; the scanner is heuristic. The plaintext SQLite database and model files are local, not encrypted. No automatic shell, filesystem modifications, financial actions, surveillance, or unrestricted IoT automation are provided. Never expose the loopback API publicly.
+
+## Previous architecture and documentation
+
+### AstraOS 0.2 AI engine
 
 AstraOS is an independent Windows-inspired desktop prototype with an AI-native browser desktop and an experimental, separate Linux framebuffer desktop.
 
@@ -25,7 +89,7 @@ python3 -m unittest discover -s tests -v
 node --check ai/assistant.js
 ```
 
-Tests use a fake model, so they require no model downloads. A real Ollama installation is required to evaluate generation and embeddings end-to-end. The native Linux boot prototype does not currently run the AI backend; AI features run in the browser desktop. PDF and DOCX parsing, actual OS-level automation, voice control and Windows app compatibility are future work.
+Tests use a fake model, so they require no model downloads. A real Ollama installation is required to evaluate generation and embeddings end-to-end. The original framebuffer boot prototype does not run the AI backend; the separate experimental Debian live-build configuration above integrates the browser desktop and AI backend. PDF and DOCX parsing remain future work.
 
 ## Original desktop and native prototype (v0.1)
 
