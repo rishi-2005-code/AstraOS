@@ -19,13 +19,13 @@
     const root=node("div");root.className="pad";w.body.replaceChildren(root);
     const result=node("pre");result.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;background:#8296b51a;border-radius:8px;padding:12px";
     result.setAttribute("aria-live","polite");
-    let busy=false,lastAnswer="";
+    let busy=false,lastAnswer="",lastScan=null;
     async function run(fn){
       if(busy)return;
       busy=true;result.textContent="Working…";
       try{
         const r=await fn();
-        if(r!==undefined){result.textContent=typeof r==="string"?r:JSON.stringify(r,null,2);if(r.answer)lastAnswer=r.answer;}
+        if(r!==undefined){result.textContent=typeof r==="string"?r:JSON.stringify(r,null,2);if(r.answer)lastAnswer=r.answer;if(r.kind&&Array.isArray(r.flags))lastScan=r;}
       }catch(e){result.textContent=e.message||String(e);}
       finally{busy=false;}
     }
@@ -67,7 +67,7 @@
     });
     section("JARVIS voice","Microphone access is explicit. Whisper transcription requires a downloaded local model. Speech output uses a local browser voice when available.",record,stop,audio,btn("Transcribe audio file",()=>run(async()=>{const d=await request("speech",{audio:await base64(audio.files[0],4*1024*1024)});question.value=d.text;return d;})),speak,btn("Stop speaking",()=>window.speechSynthesis?.cancel()));
     const url=input("URL to inspect (not opened)"),file=node("input");file.type="file";
-    section("Security center","Static indicators, file hashes and suspicious extensions. Not a replacement for antivirus.",url,btn("Inspect URL",()=>run(()=>request("scan-url",{url:url.value}))),file,btn("Inspect file",()=>run(async()=>request("scan-file",{name:file.files[0]?.name,data:await base64(file.files[0],2*1024*1024)}))));
+    section("Security center","Static indicators, file hashes and suspicious extensions. Not a replacement for antivirus.",url,btn("Inspect URL",()=>run(()=>request("scan-url",{url:url.value}))),file,btn("Inspect file",()=>run(async()=>request("scan-file",{name:file.files[0]?.name,data:await base64(file.files[0],2*1024*1024)}))),btn("Explain last scan with AI",()=>run(()=>{if(!lastScan)throw Error("Run a scan first.");return request("scan-explain",{report:{kind:lastScan.kind,flags:lastScan.flags}});})));
     const system=select(),lights=select(),lightAction=select();
     for(const a of ["status","on","off"])lightAction.append(option(a,a));
     async function refresh(){
