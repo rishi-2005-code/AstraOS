@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import BoundedSemaphore
@@ -25,6 +26,8 @@ def handler(library, port):
     actions = Actions()
     speech = Speech()
     class Handler(BaseHTTPRequestHandler):
+        timeout = 15
+
         def headers(self, status, mime, length):
             self.send_response(status)
             self.send_header("Content-Type",mime)
@@ -84,13 +87,23 @@ def handler(library, port):
                 return self.reply(404,{"error":"Not found"})
             if self.headers.get_content_type() != "application/json":
                 return self.reply(415,{"error":"Use application/json"})
+            lengths = self.headers.get_all("Content-Length", [])
+            if self.headers.get_all("Transfer-Encoding") or len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,9}", lengths[0]):
+                self.close_connection = True
+                return self.reply(400,{"error":"Invalid or ambiguous request framing"})
             try:
-                length = int(self.headers.get("Content-Length","0"))
+                length = int(lengths[0])
                 if not 0 < length <= MAX_REQUEST:
                     return self.reply(413,{"error":"Request size exceeds limit"})
-                data = json.loads(self.rfile.read(length))
+                raw = self.rfile.read(length)
+                if len(raw) != length:
+                    raise ValueError("Incomplete request")
+                data = json.loads(raw)
                 if not isinstance(data,dict):
                     raise ValueError("Expected JSON object")
+            except TimeoutError:
+                self.close_connection = True
+                return self.reply(408,{"error":"Request body timed out"})
             except (ValueError,UnicodeError):
                 return self.reply(400,{"error":"Invalid request JSON"})
             if not slots.acquire(blocking=False):
