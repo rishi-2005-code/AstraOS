@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=AstraOS Desktop
+Comment=Launch the local AI desktop
+Exec=/usr/local/bin/astra-desktop
+Terminal=false
+OnlyShowIn=XFCE;
