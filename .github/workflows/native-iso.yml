@@ -1,6 +1,9 @@
 name: Experimental native ISO
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['native/**', '.github/workflows/native-iso.yml']
 permissions:
   contents: read
 jobs:
@@ -16,8 +19,21 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y live-build debootstrap ca-certificates
             bash native/build-live.sh
           '
-      - name: Upload ISO
-        uses: actions/upload-artifact@v4
+      - name: Install VM tooling
+        run: sudo apt-get update && sudo apt-get install -y qemu-system-x86 xorriso
+      - name: Boot guest and exercise local AI API
+        run: |
+          iso="$(find astra-live.* -maxdepth 1 -name '*.iso' -print -quit)"
+          test -n "$iso"
+          bash native/test-live.sh "$iso" "$PWD/boot-serial.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: AstraOS-boot-log
+          path: boot-serial.log
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
         with:
           name: AstraOS-experimental-amd64
           path: astra-live.*/*.iso

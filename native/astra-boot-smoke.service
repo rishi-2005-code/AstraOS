@@ -1,0 +1,18 @@
+[Unit]
+Description=AstraOS isolated live boot smoke test
+ConditionKernelCommandLine=astra.smoke=1
+After=local-fs.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 /opt/astraos/boot-smoke.py
+StandardOutput=journal+console
+StandardError=journal+console
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target
