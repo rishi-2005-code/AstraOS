@@ -1,0 +1,87 @@
+import base64
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"ai"))
+from actions import Actions, Home
+from agents import research
+from engine import Library
+from media import decode_blob, vision
+from security import scan_url, scan_file
+
+class Fake:
+    model="test"
+    embedding_model="embed"
+    def __init__(self):
+        self.calls=[]
+    def chat(self,messages):
+        self.calls.append(messages)
+        return ['["photovoltaic panels", "solar energy"]','Solar energy [S1].','Solar energy [S1] [S99].'][len(self.calls)-1]
+    def request(self,path,payload):
+        self.payload=payload
+        return {"message":{"content":"image answer"}}
+
+class FakeHome:
+    def __init__(self): self.calls=[]
+    def choices(self): return ["light.office"]
+    def light(self,entity,action):
+        self.calls.append((entity,action));return {"entity":entity,"requested":action}
+
+class AdvancedTests(unittest.TestCase):
+    def test_agent_research(self):
+        with tempfile.TemporaryDirectory() as d:
+            model=Fake()
+            library=Library(Path(d)/"db.sqlite",model)
+            library.ingest("solar","Photovoltaic panels produce electricity from solar energy.")
+            result=research(library,"solar")
+            self.assertEqual(result["trace"],["Planner","Retriever","Writer","Reviewer"])
+            self.assertIn("[unverified citation]",result["answer"])
+            self.assertEqual(len(model.calls),3)
+            self.assertEqual(result["sources"][0]["name"],"solar")
+
+    def test_confirmation_single_use_and_expiration(self):
+        home=FakeHome();now=[1]
+        actions=Actions(home,clock=lambda:now[0])
+        p=actions.propose("on","light.office")
+        self.assertEqual(home.calls,[])
+        actions.execute(p["token"])
+        self.assertEqual(home.calls,[("light.office","on")])
+        with self.assertRaises(ValueError): actions.execute(p["token"])
+        p=actions.propose("off","light.office");now[0]=62
+        with self.assertRaises(ValueError): actions.execute(p["token"])
+
+    def test_action_allowlist(self):
+        actions=Actions(FakeHome())
+        for action,entity in [("shell",None),("on","switch.heater"),("off","light.unlisted"),("system_info","light.office")]:
+            with self.assertRaises(ValueError): actions.propose(action,entity)
+        result=actions.execute(actions.propose("system_info")["token"])
+        self.assertIn("architecture",result)
+
+    def test_home_rejects_public_endpoint(self):
+        with patch.dict(os.environ,{"ASTRA_HA_URL":"https://8.8.8.8","ASTRA_HA_TOKEN":"fake"},clear=True):
+            with self.assertRaises(ValueError): Home()
+
+    def test_security(self):
+        result=scan_url("http://user@127.0.0.1/login")
+        self.assertGreaterEqual(len(result["flags"]),3)
+        with self.assertRaises(ValueError): scan_url("file:///etc/passwd")
+        r=scan_file("report.pdf.exe",base64.b64encode(b"MZtest").decode())
+        self.assertIn("Deceptive double extension",r["flags"])
+        self.assertEqual(len(r["sha256"]),64)
+        self.assertIn("not antivirus",r["notice"])
+
+    def test_media(self):
+        with self.assertRaises(ValueError): decode_blob("%%%!",100)
+        with self.assertRaises(ValueError): decode_blob("YWFh",2)
+        model=Fake()
+        image=base64.b64encode(b"\x89PNG\r\n\x1a\n"+"test".encode()).decode()
+        r=vision(model,"what is this?",image)
+        self.assertEqual(r["answer"],"image answer")
+        self.assertEqual(model.payload["messages"][1]["images"],[image])
+        with self.assertRaises(ValueError): vision(model,"what is this?","YQ==")
+
+if __name__=="__main__": unittest.main()
