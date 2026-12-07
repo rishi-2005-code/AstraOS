@@ -80,7 +80,9 @@ class Ollama:
     def status(self):
         try:
             data = self.request("/api/tags", timeout=3)
-            names = [m["name"] for m in data.get("models", []) if "name" in m]
+            if not isinstance(data,dict) or not isinstance(data.get("models"),list):
+                raise RuntimeError("Invalid model list")
+            names = [m["name"] for m in data["models"] if isinstance(m,dict) and isinstance(m.get("name"),str)]
             return {"online":True, "models":names, "chat_model":self.model,
                     "embedding_model":self.embedding_model}
         except RuntimeError:
@@ -90,16 +92,31 @@ class Ollama:
     def embed(self, texts):
         if not texts:
             return []
-        vectors = self.request("/api/embed", {"model":self.embedding_model, "input":texts})["embeddings"]
-        if len(vectors) != len(texts) or not all(isinstance(v,list) and v and
-                all(isinstance(x,(int,float)) and math.isfinite(x) for x in v) for v in vectors):
+        data = self.request("/api/embed", {"model":self.embedding_model, "input":texts})
+        vectors = data.get("embeddings") if isinstance(data,dict) else None
+        if not isinstance(vectors,list) or len(vectors) != len(texts):
             raise RuntimeError("Invalid embedding response")
+        width = None
+        for v in vectors:
+            if not isinstance(v,list) or not v or (width is not None and len(v) != width):
+                raise RuntimeError("Inconsistent embedding dimensions")
+            try:
+                valid = all(type(x) in (int,float) and math.isfinite(x) for x in v)
+            except OverflowError:
+                valid = False
+            if not valid:
+                raise RuntimeError("Invalid embedding response")
+            width = len(v)
         return vectors
 
     def chat(self, messages):
         data = self.request("/api/chat", {"model":self.model, "messages":messages,
                     "stream":False, "options":{"temperature":0.2,"num_predict":600}})
-        return data["message"]["content"]
+        message = data.get("message") if isinstance(data,dict) else None
+        content = message.get("content") if isinstance(message,dict) else None
+        if not isinstance(content,str) or not content.strip():
+            raise RuntimeError("Invalid chat response")
+        return content
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
