@@ -6,17 +6,24 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import BoundedSemaphore
 from engine import Library, Ollama
+from agents import research
+from media import Speech, vision
+from security import scan_url, scan_file
+from actions import Actions
 
 ROOT = Path(__file__).resolve().parent.parent
-MAX_REQUEST = 600_000
+MAX_REQUEST = 6_000_000
 STATIC = {"/":("AstraOS.html","text/html; charset=utf-8"),
           "/AstraOS.html":("AstraOS.html","text/html; charset=utf-8"),
-          "/ai/assistant.js":("ai/assistant.js","text/javascript; charset=utf-8")}
+          "/ai/assistant.js":("ai/assistant.js","text/javascript; charset=utf-8"),
+          "/ai/advanced.js":("ai/advanced.js","text/javascript; charset=utf-8")}
 
 def handler(library, port):
     host = f"127.0.0.1:{port}"
     origin = f"http://{host}"
     slots = BoundedSemaphore(2)
+    actions = Actions()
+    speech = Speech()
     class Handler(BaseHTTPRequestHandler):
         def headers(self, status, mime, length):
             self.send_response(status)
@@ -63,6 +70,8 @@ def handler(library, port):
                 self.wfile.write(data)
             elif self.path == "/api/status":
                 self.reply(200,library.model.status())
+            elif self.path == "/api/actions":
+                self.reply(200,actions.choices())
             elif self.path == "/api/documents":
                 self.reply(200,{"documents":library.list()})
             else:
@@ -71,7 +80,7 @@ def handler(library, port):
         def do_POST(self):
             if not self.trusted(write=True):
                 return
-            if self.path not in ("/api/ingest","/api/delete","/api/search","/api/ask"):
+            if self.path not in ("/api/ingest","/api/delete","/api/search","/api/ask","/api/agent","/api/vision","/api/speech","/api/scan-url","/api/scan-file","/api/action-plan","/api/action-propose","/api/action-execute"):
                 return self.reply(404,{"error":"Not found"})
             if self.headers.get_content_type() != "application/json":
                 return self.reply(415,{"error":"Use application/json"})
@@ -93,13 +102,31 @@ def handler(library, port):
                     result = library.delete(data.get("name"))
                 elif self.path == "/api/search":
                     result = {"sources":library.search(data.get("question"),data.get("semantic",False))}
+                elif self.path == "/api/agent":
+                    result = research(library,data.get("question"),data.get("semantic",False))
+                elif self.path == "/api/vision":
+                    result = vision(library.model,data.get("question"),data.get("image"))
+                elif self.path == "/api/speech":
+                    result = speech.transcribe(data.get("audio"))
+                elif self.path == "/api/scan-url":
+                    result = scan_url(data.get("url"))
+                elif self.path == "/api/scan-file":
+                    result = scan_file(data.get("name"),data.get("data"))
+                elif self.path == "/api/action-plan":
+                    result = actions.plan(library.model,data.get("question"))
+                elif self.path == "/api/action-propose":
+                    result = actions.propose(data.get("action"),data.get("entity"))
+                elif self.path == "/api/action-execute":
+                    result = actions.execute(data.get("token"))
                 else:
                     result = library.ask(data.get("question"),data.get("semantic",False),data.get("grounded",True))
                 self.reply(200,result)
             except ValueError as exc:
                 self.reply(400,{"error":str(exc)})
-            except (RuntimeError,KeyError,TypeError):
-                self.reply(503,{"error":"Model unavailable or invalid response. Check Ollama and the selected models; keyword search works without a model."})
+            except RuntimeError as exc:
+                self.reply(503,{"error":str(exc)})
+            except (KeyError,TypeError):
+                self.reply(503,{"error":"Invalid local service response"})
             except Exception:
                 self.reply(500,{"error":"Local AI service error"})
             finally:
