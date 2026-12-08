@@ -62,6 +62,28 @@ class AdvancedTests(unittest.TestCase):
             self.assertIn("[unverified citation]",result["answer"])
             self.assertEqual(result["sources"][0]["name"],"solar")
 
+    def test_equivalent_agent_queries_are_not_repeated(self):
+        with tempfile.TemporaryDirectory() as d:
+            model=Fake()
+            library=Library(Path(d)/"db.sqlite",model)
+            library.ingest("solar","Solar inverters convert DC.")
+            replies=iter(['[" SOLAR  inverter ", "battery"]',"Draft [S1]","Reviewed [S1]"])
+            model.chat=lambda _:next(replies)
+            with patch.object(library,"search",wraps=library.search) as search:
+                result=research(library,"solar inverter")
+            self.assertEqual([c.args[0] for c in search.call_args_list],["solar inverter","battery"])
+            self.assertIn("[S1]",result["answer"])
+
+    def test_empty_writer_cannot_be_presented_as_answer(self):
+        with tempfile.TemporaryDirectory() as d:
+            model=Fake()
+            library=Library(Path(d)/"db.sqlite",model)
+            library.ingest("solar","Solar energy")
+            replies=iter(["[]"," "])
+            model.chat=lambda _:next(replies)
+            with self.assertRaisesRegex(RuntimeError,"Invalid agent response"):
+                research(library,"solar")
+
     def test_confirmation_single_use_and_expiration(self):
         home=FakeHome();now=[1]
         actions=Actions(home,clock=lambda:now[0])
