@@ -43,6 +43,25 @@ class AdvancedTests(unittest.TestCase):
             self.assertEqual(len(model.calls),3)
             self.assertEqual(result["sources"][0]["name"],"solar")
 
+    def test_optional_agent_failures_keep_evidence_and_mark_unreviewed(self):
+        with tempfile.TemporaryDirectory() as d:
+            model=Fake()
+            library=Library(Path(d)/"db.sqlite",model)
+            library.ingest("solar","Solar inverters convert DC to AC.")
+            replies=iter([RuntimeError("planner unavailable"),"Draft [S1] [S99]",RuntimeError("reviewer unavailable")])
+            def chat(messages):
+                result=next(replies)
+                if isinstance(result,Exception):
+                    raise result
+                return result
+            model.chat=chat
+            result=research(library,"solar")
+            self.assertIn("Planner fallback",result["trace"])
+            self.assertIn("Reviewer unavailable",result["trace"])
+            self.assertIn("unreviewed",result["notice"])
+            self.assertIn("[unverified citation]",result["answer"])
+            self.assertEqual(result["sources"][0]["name"],"solar")
+
     def test_confirmation_single_use_and_expiration(self):
         home=FakeHome();now=[1]
         actions=Actions(home,clock=lambda:now[0])

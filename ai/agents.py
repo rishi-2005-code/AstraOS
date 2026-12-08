@@ -17,12 +17,13 @@ def research(library, question, semantic=False):
     if not isinstance(semantic,bool):
         raise ValueError("Invalid semantic option")
     trace = ["Planner"]
-    raw = generate(library.model,"Return only a JSON array of at most two short alternative search queries. Do not answer the question.",{"question":question})
     try:
+        raw = generate(library.model,"Return only a JSON array of at most two short alternative search queries. Do not answer the question.",{"question":question})
         parsed=json.loads(raw)
         extra=[q.strip() for q in parsed[:2] if isinstance(q,str) and 0<len(q.strip())<=MAX_QUERY] if isinstance(parsed,list) else []
-    except ValueError:
+    except (ValueError,RuntimeError):
         extra=[]
+        trace.append("Planner fallback")
     queries=list(dict.fromkeys([question]+extra))
     trace.append("Retriever")
     combined={}
@@ -39,8 +40,16 @@ def research(library, question, semantic=False):
     payload={"question":question,"passages":sources}
     draft=generate(library.model,"Answer using only passages. Cite [S1] etc. State insufficiency; do not invent evidence.",payload)
     trace.append("Reviewer")
-    answer=generate(library.model,"Review the draft against the passages. Return a corrected answer only, retaining valid citations. Remove unsupported statements and disclose uncertainty.",dict(payload,draft=draft[:6000]))
+    notice = "Model review is not a guarantee of factual accuracy."
+    try:
+        answer=generate(library.model,"Review the draft against the passages. Return a corrected answer only, retaining valid citations. Remove unsupported statements and disclose uncertainty.",dict(payload,draft=draft[:6000]))
+        if not answer.strip():
+            raise RuntimeError("Empty reviewer response")
+    except RuntimeError:
+        answer=draft
+        trace.append("Reviewer unavailable")
+        notice="Reviewer unavailable; showing the unreviewed draft. Verify every claim against the evidence."
     valid={s["id"] for s in sources}
     answer=re.sub(r"\[(S\d+)\]",lambda m:m[0] if m[1] in valid else "[unverified citation]",answer)
     return {"answer":answer,"sources":sources,"mode":"agent","model":library.model.model,"trace":trace,
-            "notice":"Model review is not a guarantee of factual accuracy."}
+            "notice":notice}
