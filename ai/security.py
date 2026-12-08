@@ -2,20 +2,22 @@
 import hashlib
 import ipaddress
 import re
+import unicodedata
 from urllib.parse import urlsplit
 from media import decode_blob
 
 def scan_url(value):
     if not isinstance(value,str) or not 1<=len(value)<=2000:
         raise ValueError("Invalid URL")
-    if any(ord(c)<33 or ord(c)==127 for c in value):
-        raise ValueError("URL contains whitespace or control characters")
+    if "\\" in value or any(c.isspace() or unicodedata.category(c).startswith("C") for c in value):
+        raise ValueError("URL contains ambiguous separators or control characters")
     try:
         u=urlsplit(value)
         host=u.hostname
         if not host or u.scheme not in ("http","https"):
             raise ValueError("Enter an HTTP or HTTPS URL")
-        _=u.port
+        if u.port is not None and u.port == 0:
+            raise ValueError("Invalid port")
     except ValueError as exc:
         raise ValueError("Invalid HTTP(S) URL") from exc
     flags=[]
@@ -38,11 +40,17 @@ def scan_file(name, data):
         raise ValueError("Invalid file name")
     raw=decode_blob(data,2*1024*1024)
     flags=[]
-    lower=name.lower()
-    executable=lower.endswith((".exe",".dll",".msi",".bat",".cmd",".ps1",".scr",".vbs",".sh",".appimage",".jar"))
+    if any(unicodedata.category(c) in ("Cf", "Cc") for c in name):
+        flags.append("Filename contains hidden formatting or control characters")
+    lower=unicodedata.normalize("NFKC", name).lower().rstrip(" .")
+    executable=lower.endswith((".exe",".dll",".msi",".bat",".cmd",".ps1",".scr",".vbs",".sh",".appimage",".jar",".js",".jse",".hta",".lnk",".com",".cpl",".reg"))
     if executable: flags.append("Executable or script extension")
-    if raw.startswith(b"MZ"): flags.append("Windows executable header")
-    if raw.startswith(b"\x7fELF"): flags.append("ELF executable header")
+    if raw.startswith(b"MZ"):
+        flags.append("Windows executable header")
+        if not executable: flags.append("Executable content with an unexpected filename extension")
+    if raw.startswith(b"\x7fELF"):
+        flags.append("ELF executable header")
+        if not executable: flags.append("Executable content with an unexpected filename extension")
     if re.search(r"\.(pdf|docx?|png|jpe?g|txt)\.(exe|scr|bat|cmd|js|vbs)$",lower):
         flags.append("Deceptive double extension")
     if b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE" in raw: flags.append("EICAR antivirus test signature")

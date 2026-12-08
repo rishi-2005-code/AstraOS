@@ -132,6 +132,17 @@ class AdvancedTests(unittest.TestCase):
         self.assertEqual(len(r["sha256"]),64)
         self.assertIn("not antivirus",r["notice"])
 
+    def test_security_misleading_names_and_urls(self):
+        for url in (r"https://example.test\@other.test/", "https://example.test:0/", "https://example.test/\u200b"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                scan_url(url)
+        for name in ("report.pdf.exe. ", "report.pdf\uff0eexe", "script.js"):
+            with self.subTest(name=name):
+                self.assertIn("Executable or script extension",scan_file(name,base64.b64encode(b"test").decode())["flags"])
+        result=scan_file("report\u202e.txt",base64.b64encode(b"MZtest").decode())
+        self.assertIn("Filename contains hidden formatting or control characters",result["flags"])
+        self.assertIn("Executable content with an unexpected filename extension",result["flags"])
+
     def test_media(self):
         with self.assertRaises(ValueError): decode_blob("%%%!",100)
         with self.assertRaises(ValueError): decode_blob("YWFh",2)
