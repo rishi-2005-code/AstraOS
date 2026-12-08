@@ -72,6 +72,8 @@ class Actions:
         return {"system":SYSTEM,"lights":self.home.choices()}
 
     def propose(self, action, entity=None):
+        if not isinstance(action,str) or (entity is not None and not isinstance(entity,str)):
+            raise ValueError("Action not allowed")
         if action in SYSTEM and entity is None:
             description=SYSTEM[action]
         elif action in ("status","on","off") and entity in self.home.choices():
@@ -86,6 +88,14 @@ class Actions:
             token=secrets.token_urlsafe(24)
             self.pending[token]=(now+60,action,entity)
         return {"token":token,"description":description,"expires_seconds":60}
+
+    def cancel(self, token):
+        """Discard a pending confirmation without executing its action."""
+        if not isinstance(token,str):
+            raise ValueError("Missing confirmation token")
+        with self.lock:
+            item = self.pending.pop(token,None)
+        return {"cancelled":bool(item and item[0]>self.clock())}
 
     def execute(self, token):
         if not isinstance(token,str):

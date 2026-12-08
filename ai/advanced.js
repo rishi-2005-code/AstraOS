@@ -79,7 +79,10 @@
     }
     async function confirmed(path,data){
       const p=await request(path,data);
-      if(!confirm("Execute this exact action?\n"+p.description+"\nExpires in "+p.expires_seconds+" seconds."))return "Cancelled; no action executed.";
+      if(!confirm("Execute this exact action?\n"+p.description+"\nExpires in "+p.expires_seconds+" seconds.")){
+        await request("action-cancel",{token:p.token});
+        return "Cancelled; no action executed.";
+      }
       return request("action-execute",{token:p.token});
     }
     section("System control","The model may propose an allowlisted action, but only your confirmation authorizes execution.",btn("Load actions",()=>run(refresh)),system,btn("Run selected action",()=>run(()=>confirmed("action-propose",{action:system.value}))),btn("Plan action from question",()=>run(()=>confirmed("action-plan",{question:question.value}))));

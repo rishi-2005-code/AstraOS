@@ -83,7 +83,7 @@ def handler(library, port):
         def do_POST(self):
             if not self.trusted(write=True):
                 return
-            if self.path not in ("/api/ingest","/api/delete","/api/search","/api/ask","/api/agent","/api/vision","/api/speech","/api/scan-url","/api/scan-file","/api/action-plan","/api/action-propose","/api/action-execute","/api/scan-explain"):
+            if self.path not in ("/api/ingest","/api/delete","/api/search","/api/ask","/api/agent","/api/vision","/api/speech","/api/scan-url","/api/scan-file","/api/action-plan","/api/action-propose","/api/action-execute","/api/action-cancel","/api/scan-explain"):
                 return self.reply(404,{"error":"Not found"})
             if self.headers.get_content_type() != "application/json":
                 return self.reply(415,{"error":"Use application/json"})
@@ -131,6 +131,8 @@ def handler(library, port):
                     result = actions.plan(library.model,data.get("question"))
                 elif self.path == "/api/action-propose":
                     result = actions.propose(data.get("action"),data.get("entity"))
+                elif self.path == "/api/action-cancel":
+                    result = actions.cancel(data.get("token"))
                 elif self.path == "/api/action-execute":
                     result = actions.execute(data.get("token"))
                 else:

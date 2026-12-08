@@ -54,6 +54,23 @@ class AdvancedTests(unittest.TestCase):
         p=actions.propose("off","light.office");now[0]=62
         with self.assertRaises(ValueError): actions.execute(p["token"])
 
+    def test_cancel_revokes_confirmation_and_releases_capacity(self):
+        home=FakeHome()
+        actions=Actions(home)
+        for _ in range(40):
+            token=actions.propose("on","light.office")["token"]
+            self.assertTrue(actions.cancel(token)["cancelled"])
+            self.assertFalse(actions.cancel(token)["cancelled"])
+            with self.assertRaises(ValueError):
+                actions.execute(token)
+        self.assertEqual(home.calls,[])
+
+    def test_invalid_action_types(self):
+        actions=Actions(FakeHome())
+        for action,entity in [([],None),({},None),("on",[]),(None,None)]:
+            with self.assertRaises(ValueError):
+                actions.propose(action,entity)
+
     def test_action_allowlist(self):
         actions=Actions(FakeHome())
         for action,entity in [("shell",None),("on","switch.heater"),("off","light.unlisted"),("system_info","light.office")]:
