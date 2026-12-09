@@ -36,11 +36,15 @@ def research(library, question, semantic=False):
     trace.append("Retriever")
     combined={}
     for query in queries:
+        retrieved=set()
         for rank,source in enumerate(library.search(query,semantic,k=8),1):
             key=(source["name"],source["chunk"])
+            if key in retrieved:
+                continue
+            retrieved.add(key)
             score, _ = combined.get(key,(0,source))
             combined[key]=(score+1/(60+rank),source)
-    ranked=sorted(combined.values(),key=lambda x:x[0],reverse=True)[:6]
+    ranked=sorted(combined.values(),key=lambda x:(-x[0],x[1]["name"],x[1]["chunk"]))[:6]
     sources=[dict(s,id=f"S{i+1}",score=round(score,5)) for i,(score,s) in enumerate(ranked)]
     if not sources:
         return {"answer":"No relevant evidence found.","sources":[],"mode":"agent","model":library.model.model,"trace":trace}
