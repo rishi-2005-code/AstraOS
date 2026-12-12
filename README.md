@@ -1,130 +1,145 @@
-# AstraOS 0.3 — AI Command Center
+# AstraOS 0.4
 
-AstraOS is a Windows-inspired desktop prototype with a local AI backend and an experimental Debian live/installer build configuration.
+AstraOS is a desktop prototype with a local AI assistant. Search a file, check a citation, ask about a selection in Notepad, and save an answer alongside your notes. The desktop runs in a browser on macOS, Linux and Windows. A separate experimental Debian image starts the same desktop in a Linux session.
 
-## Quick start
+![AstraOS showing a cited answer extracted from sample solar lab notes without a running language model](docs/intelligence.png)
 
-Install Python 3.10+ and Ollama. On macOS, Linux or Windows (use python instead of python3 if needed):
+## Start on your computer
+
+Install Python 3.10 or newer. The desktop and basic search use the Python standard library. No model download or API key is required to try them.
 
 ```bash
 git clone https://github.com/rishi-2005-code/AstraOS.git
 cd AstraOS
+python3 ai/server.py --open
+```
+
+On macOS you can also double-click **Start-AstraOS.command** in the cloned folder, or run `bash Start-AstraOS.command`. On Windows use `py ai/server.py --open`. If you already have a clean clone, run `git pull --ff-only` inside it to update.
+
+The desktop opens at [127.0.0.1:8765](http://127.0.0.1:8765). Keep the terminal open. Press **Ctrl+C** there to shut down the service. If the port is occupied, pass `--port 8766`. Browser storage is separate for each port. Opening the HTML file directly provides a desktop preview with no AI backend.
+
+## Try it without a model
+
+1. Press **⌘K** on macOS or **Ctrl+K** on Linux or Windows. You can also open **Astra Intelligence** from the taskbar.
+2. Choose **Import a file**. Select a PDF, DOCX, Markdown or text file and confirm the local import. Alternatively, go to **Library → Desktop notes** and attach a sample note.
+3. Select **Excerpts** and ask a question using terms from the text. Expand a source such as **[S1]** to verify the answer. Use **Overview** on an indexed file to sample its contents without needing a matching keyword.
+4. Click the notebook icon beside the answer to save a new Markdown document in the browser's **Documents** folder. The download icon exports the entire conversation with evidence.
+
+For temporary context, select text in **Notepad** and choose **Ask Astra**. An empty selection attaches the entire note, up to 12,000 characters. **Ask Astra** in File Explorer works on the saved version. Neither route adds the text to the index. Choose **Index** in the library to keep a searchable copy.
+
+### Choose how Astra answers
+
+| Mode | What it uses |
+| --- | --- |
+| Chat | Your message and up to four recent chat turns for that model in the current conversation. Documents and attached notes stay out of general chat. |
+| Ask files | Evidence from one selected document, the whole library, or an attached note. If generation fails, Astra shows cited excerpts. |
+| Overview | Up to eight passages distributed across a selected file, including the beginning and end. A notice reports partial coverage. |
+| Research | A local model plans searches, combines results, drafts an answer and checks it against the retrieved evidence. The selected document limits every search. |
+| Search | Keyword matches, optionally combined with embeddings when **Hybrid** is enabled. |
+| Excerpts | Up to three verbatim passages with source IDs. This mode skips model and embedding calls. |
+
+**Enter** sends a question. **Shift+Enter** adds a line. **Cancel** stops waiting for an answer. A model server may finish an outstanding request. A question typed in Start, or a transcript sent from Command Center, opens as an editable draft.
+
+## Connect a local model
+
+### Ollama
+
+Start [Ollama](https://ollama.com/) on the same computer. Download the models you need. The first command installs the default chat model. The other two are optional for embeddings and vision.
+
+```bash
 ollama pull qwen2.5:3b
 ollama pull nomic-embed-text
 ollama pull gemma3:4b
-python3 ai/server.py
 ```
 
-Start Ollama separately if it is not running. Open http://127.0.0.1:8765. Astra Intelligence provides general chat, document search and RAG; Astra Command Center provides the advanced features below. The optional vision model consumes additional disk and RAM; pull it only if needed.
+Open **Models → Refresh**, select a chat-capable model and click **Use model**. The choice lasts for the browser tab and also applies to Command Center. Choose **Chat** to start a conversation. Use `ASTRA_CHAT_MODEL`, `ASTRA_EMBED_MODEL` and `ASTRA_VISION_MODEL` to override the defaults before starting the server.
 
-| Feature | How to use |
+### OpenAI-compatible servers on your computer
+
+Start a compatible local server such as LM Studio or llama.cpp. Use the port shown by that server. For example, on macOS or Linux run
+
+```bash
+ASTRA_OPENAI_BASE=http://127.0.0.1:1234/v1 python3 ai/server.py --open
+```
+
+Select **Models → OpenAI compatible**. The adapter uses the model catalog, non-streaming chat completions and optional embeddings endpoints under `/v1`. The server must support the requested feature. Image analysis requires a multimodal model that accepts image data URLs.
+
+| Optional environment variable | Purpose |
 | --- | --- |
-| Multi-agent RAG | Import documents in Astra Intelligence, then choose Research documents in Command Center. Planner, retriever, writer and reviewer run in a bounded sequence. |
-| Vision | Select PNG/JPEG (2 MiB limit), enter a question, click Analyze image. Model configurable via ASTRA_VISION_MODEL. |
-| JARVIS voice | Install optional local speech support below; record or upload audio and review the transcript before submitting. Speak last answer uses a local system voice when available. |
-| Security center | Inspect a file or URL without executing or visiting it; optional local LLM explanation uses only indicators. Not antivirus. |
-| System actions | Ask for a supported action or choose manually, then confirm its exact description. Supports OS and disk info and launching an installed calculator. No arbitrary shell or elevated privileges. |
-| Smart home | Configure Home Assistant light entities as below. Confirm status/on/off individually. |
-| Windows compatibility | In the experimental native Linux build, use astra-wine with a trusted .exe. Wine compatibility varies; it is not a sandbox. |
+| `ASTRA_PROVIDER=openai` | Start with the configured compatible server. The default is `ollama`. |
+| `ASTRA_OPENAI_MODEL` | Set the default chat model ID. |
+| `ASTRA_OPENAI_EMBED_MODEL` | Specify the embedding model ID for indexing and hybrid retrieval. |
+| `ASTRA_OPENAI_VISION_MODEL` | Use a separate vision model. Otherwise image requests use the selected chat model. |
+| `ASTRA_OPENAI_KEY` | Supply a bearer token only if required by your local server. Keep it out of Git and browser settings. |
 
-### Offline voice configuration
+Only local endpoints with an explicit port are accepted. The browser can select configured providers and models. Server URLs and credentials stay on the backend. Use a trusted local inference service and verify its own network and logging settings before sharing private material.
 
-Use a Python virtual environment, then install the optional dependency with `python3 -m pip install -r requirements-voice.txt`. Obtain a CTranslate2 Whisper model (for example Systran/faster-whisper-small from Hugging Face) into a local directory, then set `ASTRA_WHISPER_DIR=/absolute/path/to/model` before starting the server. No automatic model download occurs during transcription. Browser microphone access requires permission. Chromium WebM or uploaded WAV/Ogg are supported; Safari's MP4 recording is not supported. Recording stops after 25 seconds. Voice is push-to-talk, not always listening.
+### Files and indexing
 
-### Home Assistant (optional)
+- Import PDF, DOCX or UTF-8 files with the extensions `.txt`, `.md`, `.csv`, `.json`, `.log`, `.py`, `.js` or `.ts`. Upload limits are 3 MiB and 120,000 characters. PDF import supports up to 100 pages of selectable text. Scans need OCR first.
+- PDF import uses Poppler's `pdftotext`. On macOS with Homebrew, run `brew install poppler`. On Debian or Ubuntu, install `poppler-utils`. Other formats work independently of Poppler.
+- Select **Index with embeddings** before an import to enable semantic matching. To change embedding models, use the circular arrow next to the file in **Library**. This recomputes vectors from stored text. When compatible embeddings are unavailable Astra can still search by keyword.
+- Importing under the same name replaces the previous index entry after confirmation. Deleting an entry removes active indexed passages. The original file and earlier conversation excerpts remain.
 
-Configure the server environment, not the browser:
+### What is saved
+
+Conversations live in the Intelligence window until it closes or reloads. Up to ten threads and forty exchanges per thread are retained. Saving an answer explicitly includes its evidence. Browser notes and preferences use local storage. Download important files before clearing site data.
+
+The text index and optional vectors use a plaintext SQLite database at `~/.astraos/knowledge.sqlite3`. Override it with `--db /path/to/knowledge.sqlite3`. Removal is not secure erasure. Keep the loopback service private. It assumes a single trusted user. Check generated claims against the evidence, especially for untrusted documents.
+
+## Command Center
+
+- **Vision** accepts a PNG or JPEG up to 2 MiB. Select an image, enter a question and choose **Analyze image**.
+- **Voice** supports push-to-talk and audio upload. Install `python3 -m pip install -r requirements-voice.txt` in a virtual environment. Set `ASTRA_WHISPER_DIR` to a local CTranslate2 Whisper model directory. Microphone recording stops after 25 seconds. Use WebM, WAV or Ogg. Safari MP4 input is unsupported. Review the transcript before sending it. Speech playback uses an available local browser voice.
+- **Security center** displays static file and URL indicators. It does not open the URL or execute the uploaded file. Treat the results as preliminary checks.
+- **System control** can show OS and disk information or open an installed calculator. Review and confirm the exact proposed action. There is no general shell execution.
+
+### Optional smart lights
+
+Set the Home Assistant address and allowed light entities in the server environment. Replace the example values. In Bash, read the token privately before launching AstraOS.
 
 ```bash
 export ASTRA_HA_URL=http://192.168.1.20:8123
 export ASTRA_HA_LIGHTS=light.office,light.bedroom
-read -rs ASTRA_HA_TOKEN; export ASTRA_HA_TOKEN
-python3 ai/server.py
+read -rs ASTRA_HA_TOKEN
+export ASTRA_HA_TOKEN
+python3 ai/server.py --open
 ```
 
-Replace the example private IPv4 address and light entities with your own. The token is a Home Assistant access token; use a dedicated minimally privileged account where possible, never commit the token. Prefer HTTPS with a valid certificate or a trusted isolated LAN. Only configured light entities and status/on/off operations are accepted. The integration is disabled when no URL/token is configured. Actions use expiring single-use confirmations; the local API assumes a trusted user, not a multi-user or adversarial security boundary.
+Use a dedicated account with limited permissions and a trusted network. Prefer HTTPS with a valid certificate. Each status, on or off action needs a single-use confirmation that expires. This integration stays disabled without credentials.
 
-### Experimental native Linux edition
+## Experimental Debian desktop
 
-In a disposable Debian 12 amd64 build VM, install live-build, debootstrap and the usual build prerequisites. Run `sudo bash native/build-live.sh` in a clone. It creates a new build directory, requests a Debian hybrid ISO and live installer, and includes XFCE, Chromium, Python, Wine and AstraOS. The XFCE session autostarts the local backend and browser app as the logged-in user, with the Chromium sandbox enabled. The build does not bundle Ollama or model weights. Install Ollama in the guest separately from its official instructions, then pull the models above; keyword search and security triage are available without Ollama. Boot the resulting ISO in a disposable VM before attempting installation; the installer can erase the selected guest disk. Do not test on your host drive. Apple Silicon users need x86-64 emulation for this build. The ISO has not been built or booted in the development environment.
+In a disposable Debian 12 amd64 build VM with live-build and debootstrap installed, run `sudo bash native/build-live.sh`. The build writes the finished image under `astra-live.*/AstraOS-amd64.iso`. A separate private build directory contains the live-build workspace. The image includes XFCE, Chromium, Python, Poppler, Wine and the desktop. The logged-in user session starts the backend and Chromium. Install model software and weights separately.
 
-Reference: https://manpages.debian.org/bookworm/live-build/lb_config.1.en.html and https://live-team.pages.debian.net/live-manual/html/live-manual/customizing-installer.en.html.
+Test the image in a disposable VM. The installer can erase the selected disk. Apple Silicon requires x86-64 emulation for this build. Use `astra-wine` only for trusted Windows executables. Wine compatibility varies and does not isolate untrusted programs.
 
-### Verification and boundaries
+The [image workflow](https://github.com/rishi-2005-code/AstraOS/actions/workflows/native-iso.yml) boots the live filesystem in QEMU and checks the guest's desktop assets, model catalog, file indexing and cited excerpts. This automated check does not exercise a disk installation or real hardware.
+
+## Development checks
 
 ```bash
 python3 -m unittest discover -s tests -v
-node --check ai/assistant.js
-node --check ai/advanced.js
+python3 -m compileall -q ai
+for file in ai/*.js; do node --check "$file" || exit 1; done
+for file in native/*.sh Start-AstraOS.command; do bash -n "$file" || exit 1; done
 ```
 
-Tests use fake models and fake devices. Actual microphone, real LLM inference, smart lights, Wine apps and native ISO installation require separate testing. RAG citations and model review cannot guarantee correctness; the scanner is heuristic. The plaintext SQLite database and model files are local, not encrypted. No automatic shell, filesystem modifications, financial actions, surveillance, or unrestricted IoT automation are provided. Never expose the loopback API publicly.
-
-## Previous architecture and documentation
-
-### AstraOS 0.2 AI engine
-
-AstraOS is an independent Windows-inspired desktop prototype with an AI-native browser desktop and an experimental, separate Linux framebuffer desktop.
-
-## Run Astra Intelligence (macOS, Linux or Windows)
-
-Install Python 3.10+ and [Ollama](https://ollama.com/). The AI backend uses Python's standard library only.
+For the optional browser test, install Playwright in a development environment. The test uses a temporary database and a local model protocol fixture.
 
 ```bash
-git clone https://github.com/rishi-2005-code/AstraOS.git
-cd AstraOS
-ollama pull qwen2.5:3b
-ollama pull nomic-embed-text
-python3 ai/server.py
+python3 -m pip install playwright
+python3 -m playwright install chromium
+python3 tests/desktop_smoke.py
 ```
 
-Start Ollama separately if it is not already running (`ollama serve`). Open **http://127.0.0.1:8765**, launch **Astra Intelligence** from Start or the taskbar, and import a text document. Select hybrid vector search before indexing if you want embeddings. Ask a question in RAG mode; expand the retrieved evidence to verify the citations. Keyword search and indexing work even when Ollama is offline (leave hybrid unchecked). General chat does not use the document library. The assistant does not execute host commands.
+Set `CHROMIUM_BIN` to test with an existing Chromium executable. These checks verify integration behavior. Model quality, physical devices, speech hardware and Windows applications require separate testing.
 
-Configuration: set `ASTRA_CHAT_MODEL` or `ASTRA_EMBED_MODEL` before starting the server to use different installed Ollama models. Re-index existing documents after changing the embedding model. Use `--db /path/to/knowledge.sqlite3` to override the default database at `~/.astraos/knowledge.sqlite3`. The database is plaintext, not encrypted; deleting a document removes its active indexed chunks, but is not secure erasure. The local model can still hallucinate, and citation IDs alone do not guarantee factual entailment. Document instructions are treated as untrusted data, but this is not a guarantee against prompt injection. Do not expose this server publicly: it assumes a trusted local user, binds only to IPv4 loopback and has no multi-user authentication.
+## Original framebuffer prototype
 
-### Verify
+The separate v0.1 archive includes an x86-64 Linux kernel, initramfs and a small C desktop. Its RAM-backed files reset when the VM exits. The AI workspace runs in the browser and Debian editions. The Git checkout includes the framebuffer sources. The old kernel, initramfs and object file are distributed separately.
 
-```bash
-python3 -m unittest discover -s tests -v
-node --check ai/assistant.js
-```
-
-Tests use a fake model, so they require no model downloads. A real Ollama installation is required to evaluate generation and embeddings end-to-end. The original framebuffer boot prototype does not run the AI backend; the separate experimental Debian live-build configuration above integrates the browser desktop and AI backend. PDF and DOCX parsing remain future work.
-
-## Original desktop and native prototype (v0.1)
-
-Independent Windows-inspired desktop project, with two separate implementations.
-
-## Browser desktop (recommended for a first look)
-
-Open `AstraOS.html` in Chrome, Safari or Firefox. No install, internet, accounts or API keys needed. If your browser restricts local file storage, use `python3 -m http.server 8000` from this folder and open http://localhost:8000/AstraOS.html. Files and preferences use browser localStorage; export important notes with Download. It cannot run Windows apps, access your host disk freely, or execute shell commands. The web launcher opens external pages in your real browser. Browser shutdown only hides the simulated desktop.
-
-## Native Linux boot prototype
-
-**Repository distribution:** The browser edition is ready to use from this repository. The native source is provided separately in `source/`; the prebuilt Linux kernel, initramfs, object file and preview images are not included in this Git checkout. To run the native prototype, use the separately packaged AstraOS-v0.1.zip build or provide compatible boot files in `boot/`.
-
-In the separately packaged native build, the `boot/` folder contains a Debian Linux x86-64 kernel and a custom initial RAM filesystem with a compiled C graphical desktop. It is not an ISO or Windows clone. It boots directly in QEMU, without touching or installing onto the host disk. No network adapter or guest disk is attached by the provided launch script. The native desktop includes independent movable windows, taskbar, Start menu, simple file explorer, notepad with two real RAM-backed documents, calculator, settings and a restricted terminal. It is deliberately a small prototype: files reset on reboot, no native Windows software compatibility, no web browser, no Wi-Fi, no audio, no package manager and no hardware installer. It uses QEMU standard VGA and PS/2 keyboard/mouse. F1–F6 launch the six apps; Windows/Super toggles Start; click Save to write the native note. The VM is x86-64; Apple Silicon hosts emulate x86 using TCG, not hardware virtualization.
-
-On macOS with Homebrew already installed:
-
-```sh
-brew install qemu
-cd /path/to/AstraOS
-bash boot-astra.sh
-```
-
-On Linux install your distribution's `qemu-system-x86` package, then use the same script. Use a fresh extracted copy if downloading through a browser. To open the Linux rescue shell instead of the desktop:
-
-```sh
-ASTRA_KERNEL_ARGS=astra.shell=1 bash boot-astra.sh
-```
-
-QEMU's window close button stops the VM; Start > Power off requests guest shutdown. Don't use this image as a production OS or store important data in it.
-
-## Verification
-
-- Browser JavaScript app interactions checked in Chromium with an in-memory storage shim because the execution environment blocks file/localhost navigation. The real browser's localStorage persistence across reloads was not independently verified.
-- Native C desktop compiled with GCC `-Wall -Wextra` and rendered its desktop to a PPM preview; kernel and gzip/cpio initramfs verified. Full VM boot and real input/framebuffer behavior are not verified because QEMU is unavailable in the build environment.
+For that archive, install QEMU (`brew install qemu` on macOS or `qemu-system-x86` on Linux) and run `bash boot-astra.sh` in the extracted directory. Use **F1–F6** for its apps and **Super** for Start. The provided launcher attaches no disk or network. To open the rescue shell run `ASTRA_KERNEL_ARGS=astra.shell=1 bash boot-astra.sh`.
 
 ## Source and licensing
 
