@@ -89,3 +89,27 @@ class ContextTests(unittest.TestCase):
             scoped.ask("Overview", overview="yes")
         with self.assertRaises(ValueError):
             scoped.ask("Overview", overview=True, grounded=False)
+
+    def test_uncited_answer_retains_draft_and_previews_only_scoped_evidence(self):
+        self.model.chat.return_value = "There are 99 volts [S77]"
+        result = self.lib.bind(self.model, "first").ask("solar")
+        self.assertIn("[unverified citation]", result["answer"])
+        self.assertIn("24 volts. [S1]", result["evidence_preview"])
+        self.assertNotIn("99", result["evidence_preview"])
+        self.assertNotIn("48", result["evidence_preview"])
+        self.assertNotIn("evidence_preview", self.lib.ask("solar", grounded=False))
+        self.model.chat.return_value = "Source [S1]"
+        self.assertNotIn("evidence_preview", self.lib.ask("solar"))
+
+    def test_research_uncited_or_unavailable_writer_preserves_retrieved_sources(self):
+        scope = self.lib.bind(self.model, "first")
+        self.model.chat.side_effect = ["[]", "Draft [S1]", "Unsupported final answer"]
+        result = research(scope, "solar")
+        self.assertIn("24 volts", result["evidence_preview"])
+        self.assertEqual(result["answer"], "Unsupported final answer")
+        self.model.chat.side_effect = RuntimeError("offline")
+        result = research(scope, "solar")
+        self.assertEqual(result["mode"], "extract")
+        self.assertIn("24 volts. [S1]", result["answer"])
+        self.assertIn("Writer unavailable", result["trace"])
+        self.assertNotIn("Reviewer", result["trace"])

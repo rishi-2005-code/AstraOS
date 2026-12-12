@@ -75,8 +75,22 @@
       }
       result.replaceChildren(
         node("strong", response.model || "Astra"),
-        node("p", response.answer),
+        node("p", response.evidence_preview || response.answer),
       );
+      if (response.evidence_preview) {
+        const draft = node("details");
+        draft.append(
+          node("summary", "Review uncited model draft"),
+          node("p", response.answer),
+        );
+        result.append(
+          node(
+            "small",
+            "Showing excerpts because the model supplied no matching citations.",
+          ),
+          draft,
+        );
+      }
       for (const info of [response.notice, response.retrieval_notice])
         if (info) result.append(node("small", info));
       for (const source of response.sources || []) {
@@ -103,7 +117,7 @@
         const r = await fn();
         if (r !== undefined) {
           display(r);
-          if (r.answer) lastAnswer = r.answer;
+          if (r.answer) lastAnswer = r.evidence_preview || r.answer;
           if (r.kind && Array.isArray(r.flags)) lastScan = r;
         }
       } catch (e) {

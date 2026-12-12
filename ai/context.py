@@ -62,3 +62,15 @@ def excerpts(question, sources):
         sentence, sid = candidates[i]
         lines.append("• " + sentence[:500] + ("…" if len(sentence) > 500 else "") + f" [{sid}]")
     return "\n".join(lines)
+
+
+def check_citations(answer, sources, question):
+    """Check label membership only. A matching label cannot prove a claim."""
+    valid = {s["id"] for s in sources}
+    labels = set(re.findall(r"\[(S\d+)\]", answer))
+    cleaned = re.sub(r"\[(S\d+)\]", lambda m: m[0] if m[1] in valid else "[unverified citation]", answer)
+    if labels & valid:
+        return {"answer": cleaned}
+    # Smaller models sometimes ignore citation instructions entirely. Keep the
+    # API answer available while giving desktop clients a source-first display.
+    return {"answer": cleaned, "evidence_preview": excerpts(question, sources)}

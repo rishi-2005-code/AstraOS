@@ -38,6 +38,8 @@ For temporary context, select text in **Notepad** and choose **Ask Astra**. An e
 | Search | Keyword matches, optionally combined with embeddings when **Hybrid** is enabled. |
 | Excerpts | Up to three verbatim passages with source IDs. This mode skips model and embedding calls. |
 
+When a model gives a document answer without a matching source label, the desktop shows direct excerpts first. Expand **Review uncited model draft** to inspect the original response. Copy, save, export and voice playback use the excerpts in this case. A matching label only establishes that the passage exists. Always verify that it supports the claim.
+
 **Enter** sends a question. **Shift+Enter** adds a line. **Cancel** stops waiting for an answer. A model server may finish an outstanding request. A question typed in Start, or a transcript sent from Command Center, opens as an editable draft.
 
 ## Connect a local model

@@ -306,7 +306,7 @@ class Library:
 
     def ask(self, question, semantic=False, grounded=True, *, history=None, note=None,
             extract=False, overview=False):
-        from context import chat_turns, note_sources, excerpts
+        from context import chat_turns, note_sources, excerpts, check_citations
         if any(type(value) is not bool for value in (extract, semantic, overview)):
             raise ValueError("Invalid retrieval options")
         if not isinstance(question, str) or not question.strip() or len(question) > MAX_QUERY:
@@ -352,6 +352,5 @@ class Library:
             raise
         if not isinstance(answer,str):
             raise RuntimeError("Invalid model answer")
-        valid = {s["id"] for s in sources}
-        answer = re.sub(r"\[(S\d+)\]",lambda m:m[0] if m[1] in valid else "[unverified citation]",answer)
-        return {"answer":answer,"sources":sources,"mode":"rag" if grounded else "chat","model":self.model.model}
+        result = check_citations(answer, sources, "" if overview else question) if grounded else {"answer": answer}
+        return {**result, "sources": sources, "mode": "rag" if grounded else "chat", "model": self.model.model}

@@ -182,7 +182,9 @@
       );
       return [
         "## " + item.question,
-        item.answer,
+        item.evidence_preview || item.answer,
+        item.evidence_preview &&
+          "Only source excerpts were saved. The model draft had no matching citations.",
         item.notice,
         item.retrieval_notice,
         ...sources,
@@ -585,7 +587,9 @@
               "copy",
               async () => {
                 try {
-                  await navigator.clipboard.writeText(row.answer);
+                  await navigator.clipboard.writeText(
+                    row.evidence_preview || row.answer,
+                  );
                   tell("Answer copied.");
                 } catch {
                   tell(
@@ -600,7 +604,22 @@
           entry.append(heading);
           if (row.trace)
             entry.append(el("p", "ai-hint", row.trace.join(" → ")));
-          if (row.answer) entry.append(el("div", "ai-text", row.answer));
+          if (row.evidence_preview) {
+            entry.append(
+              el(
+                "p",
+                "ai-hint",
+                "The model supplied no matching citations. Showing direct excerpts.",
+              ),
+              el("div", "ai-text", row.evidence_preview),
+            );
+            const draft = el("details");
+            draft.append(
+              el("summary", null, "Review uncited model draft"),
+              el("p", "ai-text", row.answer),
+            );
+            entry.append(draft);
+          } else if (row.answer) entry.append(el("div", "ai-text", row.answer));
           for (const notice of [row.notice, row.retrieval_notice])
             if (notice) entry.append(el("p", "ai-hint", notice));
           for (const source of row.sources || []) {

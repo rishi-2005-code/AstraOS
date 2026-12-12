@@ -44,6 +44,8 @@ class Fixture(BaseHTTPRequestHandler):
                                  for i in reversed(range(len(data["input"])))]})
         elif self.path == "/v1/chat/completions":
             answer = "Fixture answer [S1]" if "passages" in data["messages"][-1]["content"] else "Chat reply"
+            if "uncited test" in data["messages"][-1]["content"]:
+                answer = "Unverified model response"
             self.reply({"choices": [{"message": {"content": answer}}]})
         else:
             self.send_error(404)
