@@ -5,7 +5,7 @@ import os
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Thread
 from engine import Library, Ollama
 from agents import research
 from providers import Profiles
@@ -174,6 +174,7 @@ def handler(library, port):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--open", action="store_true", help="Open the desktop in the default browser")
     parser.add_argument("--port",type=int,default=8765)
     parser.add_argument("--db",default=os.environ.get("ASTRA_DB",str(Path.home()/".astraos"/"knowledge.sqlite3")))
     args = parser.parse_args()
@@ -181,8 +182,16 @@ def main():
         parser.error("port must be between 1024 and 65535")
     os.umask(0o077)
     lib = Library(args.db,Ollama())
-    server = ThreadingHTTPServer(("127.0.0.1",args.port),handler(lib,args.port))
-    print(f"AstraOS AI desktop: http://127.0.0.1:{args.port}",flush=True)
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", args.port), handler(lib, args.port))
+    except OSError as exc:
+        parser.error(f"Unable to start on port {args.port} ({exc}). Try --port {args.port + 1 if args.port < 65535 else 8765}.")
+    url = f"http://127.0.0.1:{args.port}"
+    print(f"AstraOS AI desktop: {url}", flush=True)
+    if args.open:
+        import webbrowser
+        # Some browser controllers block until their window is closed.
+        Thread(target=webbrowser.open, args=(url,), daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
