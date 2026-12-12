@@ -188,19 +188,7 @@ class Library:
         if not isinstance(semantic, bool):
             raise ValueError("semantic must be true or false")
         parts = chunk_text(text)
-        vectors = []
-        if semantic:
-            for i in range(0,len(parts),16):
-                batch = parts[i:i+16]
-                embedded = self.model.embed(batch)
-                if not isinstance(embedded,list) or len(embedded) != len(batch):
-                    raise RuntimeError("Embedding batch returned the wrong number of vectors")
-                for vector in embedded:
-                    if not isinstance(vector,list) or not vector:
-                        raise RuntimeError("Empty or invalid embedding vector")
-                    if vectors and len(vector) != len(vectors[0]):
-                        raise RuntimeError("Embedding dimensions changed during document indexing")
-                    vectors.append(vector)
+        vectors = self._embed_parts(parts) if semantic else []
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             count = db.execute("SELECT count(*) FROM chunks WHERE source != ?",(name,)).fetchone()[0]
@@ -211,6 +199,41 @@ class Library:
                 (name,i,part,json.dumps(vectors[i]) if vectors else None,
                  self.embedding_id if vectors else None) for i,part in enumerate(parts)])
         return {"name":name, "chunks":len(parts), "semantic":bool(vectors)}
+
+    def _embed_parts(self, parts):
+        vectors = []
+        for i in range(0,len(parts),16):
+            batch = parts[i:i+16]
+            embedded = self.model.embed(batch)
+            if not isinstance(embedded,list) or len(embedded) != len(batch):
+                raise RuntimeError("Embedding batch returned the wrong number of vectors")
+            validate_vectors(embedded, len(batch))
+            for vector in embedded:
+                if not isinstance(vector,list) or not vector:
+                    raise RuntimeError("Empty or invalid embedding vector")
+                if vectors and len(vector) != len(vectors[0]):
+                    raise RuntimeError("Embedding dimensions changed during document indexing")
+                vectors.append(vector)
+        return vectors
+
+    def reindex(self, name):
+        """Refresh embeddings without needing the original upload or holding a write lock during inference."""
+        if not isinstance(name, str) or not name:
+            raise ValueError("Choose a document")
+        query = "SELECT ordinal, body, embedding_model, vector FROM chunks WHERE source=? ORDER BY ordinal"
+        with self.connect() as db:
+            rows = db.execute(query, (name,)).fetchall()
+        if not rows:
+            raise ValueError("Document no longer exists")
+        vectors = self._embed_parts([row[1] for row in rows])
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute(query, (name,)).fetchall() != rows:
+                raise ValueError("Document changed during indexing. Refresh and retry.")
+            db.executemany("UPDATE chunks SET vector=?, embedding_model=? WHERE source=? AND ordinal=?",
+                           ((json.dumps(vector), self.embedding_id, name, row[0])
+                            for row, vector in zip(rows, vectors)))
+        return {"name": name, "chunks": len(rows), "semantic": True}
 
     def list(self):
         with self.connect() as db:

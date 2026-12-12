@@ -10,6 +10,7 @@ from engine import Library, Ollama
 from agents import research
 from providers import Profiles
 from media import Speech, vision
+from documents import extract_file
 from security import scan_url, scan_file, explain
 from actions import Actions
 
@@ -87,7 +88,7 @@ def handler(library, port):
         def do_POST(self):
             if not self.trusted(write=True):
                 return
-            if self.path not in ("/api/ingest","/api/delete","/api/search","/api/ask","/api/agent","/api/vision","/api/speech","/api/scan-url","/api/scan-file","/api/action-plan","/api/action-propose","/api/action-execute","/api/action-cancel","/api/scan-explain"):
+            if self.path not in ("/api/ingest","/api/reindex","/api/delete","/api/search","/api/ask","/api/agent","/api/vision","/api/speech","/api/scan-url","/api/scan-file","/api/action-plan","/api/action-propose","/api/action-execute","/api/action-cancel","/api/scan-explain"):
                 return self.reply(404,{"error":"Not found"})
             if self.headers.get_content_type() != "application/json":
                 return self.reply(415,{"error":"Use application/json"})
@@ -115,7 +116,13 @@ def handler(library, port):
             try:
                 workspace = library.bind(profiles.select(data), data.get("source"))
                 if self.path == "/api/ingest":
-                    result = workspace.ingest(data.get("name"),data.get("text"),data.get("semantic",False))
+                    if "file" in data and "text" in data:
+                        raise ValueError("Choose either file or text")
+                    name = data.get("name")
+                    text = extract_file(name, data["file"]) if "file" in data else data.get("text")
+                    result = workspace.ingest(name, text, data.get("semantic", False))
+                elif self.path == "/api/reindex":
+                    result = workspace.reindex(data.get("name"))
                 elif self.path == "/api/delete":
                     result = workspace.delete(data.get("name"))
                 elif self.path == "/api/search":
