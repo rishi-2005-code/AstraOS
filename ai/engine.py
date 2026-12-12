@@ -1,4 +1,5 @@
 """Local-first RAG engine for AstraOS; no model downloads or shell execution."""
+import copy
 import json
 import math
 import os
@@ -56,11 +57,37 @@ def lexical_scores(query, texts):
     return [sum(idf[t] * c[t] * 2.2 / (c[t] + 1.2 * (.25 + .75 * sum(c.values())/avg))
                 for t in terms if c[t]) for c in counts]
 
+def validate_vectors(vectors, count):
+    if not isinstance(vectors,list) or len(vectors) != count:
+        raise RuntimeError("Invalid embedding response")
+    width = None
+    for v in vectors:
+        if not isinstance(v,list) or not v or (width is not None and len(v) != width):
+            raise RuntimeError("Inconsistent embedding dimensions")
+        try:
+            valid = all(type(x) in (int,float) and math.isfinite(x) for x in v)
+        except OverflowError:
+            valid = False
+        if not valid:
+            raise RuntimeError("Invalid embedding response")
+        width = len(v)
+    return vectors
+
+
 class Ollama:
     """Only talks to the loopback Ollama daemon; model names are administrator settings."""
+    provider = "ollama"
+    label = "Ollama"
+    key = None
+
+    @property
+    def embedding_id(self):
+        return self.embedding_model  # preserve existing 0.3 indexes
+
     def __init__(self, model=None, embedding_model=None):
         self.model = model or os.environ.get("ASTRA_CHAT_MODEL", "qwen2.5:3b")
         self.embedding_model = embedding_model or os.environ.get("ASTRA_EMBED_MODEL", "nomic-embed-text")
+        self.vision_model = os.environ.get("ASTRA_VISION_MODEL", "gemma3:4b")
         self.base = "http://127.0.0.1:11434"
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
 
@@ -68,14 +95,19 @@ class Ollama:
         body = None if payload is None else json.dumps(payload).encode()
         req = urllib.request.Request(self.base + path, data=body,
                                      headers={"Content-Type":"application/json"})
+        if self.key:
+            req.add_header("Authorization", "Bearer " + self.key)
         try:
             with self.opener.open(req, timeout=timeout) as resp:
                 raw = resp.read(16 * 1024 * 1024 + 1)
                 if len(raw) > 16 * 1024 * 1024:
-                    raise RuntimeError("Ollama response exceeds limit")
+                    raise RuntimeError("Model response exceeds limit")
                 return json.loads(raw)
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            raise RuntimeError(f"{self.label} returned HTTP {exc.code}. Check the selected model.") from exc
         except (OSError, ValueError) as exc:
-            raise RuntimeError("Ollama unavailable or model missing. Start Ollama and pull the configured models.") from exc
+            raise RuntimeError(f"{self.label} unavailable. Check your local model server.") from exc
 
     def status(self):
         try:
@@ -94,20 +126,7 @@ class Ollama:
             return []
         data = self.request("/api/embed", {"model":self.embedding_model, "input":texts})
         vectors = data.get("embeddings") if isinstance(data,dict) else None
-        if not isinstance(vectors,list) or len(vectors) != len(texts):
-            raise RuntimeError("Invalid embedding response")
-        width = None
-        for v in vectors:
-            if not isinstance(v,list) or not v or (width is not None and len(v) != width):
-                raise RuntimeError("Inconsistent embedding dimensions")
-            try:
-                valid = all(type(x) in (int,float) and math.isfinite(x) for x in v)
-            except OverflowError:
-                valid = False
-            if not valid:
-                raise RuntimeError("Invalid embedding response")
-            width = len(v)
-        return vectors
+        return validate_vectors(vectors, len(texts))
 
     def chat(self, messages):
         data = self.request("/api/chat", {"model":self.model, "messages":messages,
@@ -127,6 +146,7 @@ class Library:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.model = model
+        self.source = None
         with self.connect() as db:
             db.executescript("""
             PRAGMA journal_mode=WAL;
@@ -134,6 +154,20 @@ class Library:
                 source TEXT NOT NULL, ordinal INTEGER NOT NULL, body TEXT NOT NULL,
                 vector TEXT, embedding_model TEXT, PRIMARY KEY(source, ordinal));
             """)
+
+    def bind(self, model, source=None):
+        """Share the database path, while keeping inference choices request-local."""
+        if source is not None and (not isinstance(source, str) or not source.strip()
+                                   or len(source) > 240):
+            raise ValueError("Invalid document scope")
+        bound = copy.copy(self)
+        bound.model = model
+        bound.source = source
+        return bound
+
+    @property
+    def embedding_id(self):
+        return getattr(self.model, "embedding_id", getattr(self.model, "embedding_model", None))
 
     @contextmanager
     def connect(self):
@@ -173,7 +207,7 @@ class Library:
             db.execute("DELETE FROM chunks WHERE source = ?",(name,))
             db.executemany("INSERT INTO chunks VALUES (?,?,?,?,?)", [
                 (name,i,part,json.dumps(vectors[i]) if vectors else None,
-                 self.model.embedding_model if vectors else None) for i,part in enumerate(parts)])
+                 self.embedding_id if vectors else None) for i,part in enumerate(parts)])
         return {"name":name, "chunks":len(parts), "semantic":bool(vectors)}
 
     def list(self):
@@ -197,11 +231,11 @@ class Library:
         lex = lexical_scores(query,[r[2] for r in rows])
         high = max(lex,default=0) or 1
         qv = None
-        if semantic and any(r[3] and r[4]==self.model.embedding_model for r in rows):
+        if semantic and any(r[3] and r[4]==self.embedding_id for r in rows):
             qv = self.model.embed([query])[0]
         ranked = []
         for r,l in zip(rows,lex):
-            v = cosine(qv,json.loads(r[3])) if qv and r[3] and r[4]==self.model.embedding_model else 0
+            v = cosine(qv,json.loads(r[3])) if qv and r[3] and r[4]==self.embedding_id else 0
             if l <= 0 and v < .35:
                 continue
             score = .55*l/high + .45*max(v,0) if qv else l/high

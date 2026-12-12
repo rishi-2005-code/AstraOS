@@ -8,6 +8,7 @@ from pathlib import Path
 from threading import BoundedSemaphore
 from engine import Library, Ollama
 from agents import research
+from providers import Profiles
 from media import Speech, vision
 from security import scan_url, scan_file, explain
 from actions import Actions
@@ -23,6 +24,7 @@ def handler(library, port):
     host = f"127.0.0.1:{port}"
     origin = f"http://{host}"
     slots = BoundedSemaphore(2)
+    profiles = Profiles(library.model)
     actions = Actions()
     speech = Speech()
     class Handler(BaseHTTPRequestHandler):
@@ -72,7 +74,9 @@ def handler(library, port):
                 self.send_response_headers(200,mime,len(data))
                 self.wfile.write(data)
             elif self.path == "/api/status":
-                self.reply(200,library.model.status())
+                self.reply(200,profiles.select({}).status())
+            elif self.path == "/api/providers":
+                self.reply(200, profiles.catalog())
             elif self.path == "/api/actions":
                 self.reply(200,actions.choices())
             elif self.path == "/api/documents":
@@ -109,16 +113,17 @@ def handler(library, port):
             if not slots.acquire(blocking=False):
                 return self.reply(429,{"error":"AI service busy; retry shortly"})
             try:
+                workspace = library.bind(profiles.select(data), data.get("source"))
                 if self.path == "/api/ingest":
-                    result = library.ingest(data.get("name"),data.get("text"),data.get("semantic",False))
+                    result = workspace.ingest(data.get("name"),data.get("text"),data.get("semantic",False))
                 elif self.path == "/api/delete":
-                    result = library.delete(data.get("name"))
+                    result = workspace.delete(data.get("name"))
                 elif self.path == "/api/search":
-                    result = {"sources":library.search(data.get("question"),data.get("semantic",False))}
+                    result = {"sources":workspace.search(data.get("question"),data.get("semantic",False))}
                 elif self.path == "/api/agent":
-                    result = research(library,data.get("question"),data.get("semantic",False))
+                    result = research(workspace,data.get("question"),data.get("semantic",False))
                 elif self.path == "/api/vision":
-                    result = vision(library.model,data.get("question"),data.get("image"))
+                    result = vision(workspace.model,data.get("question"),data.get("image"))
                 elif self.path == "/api/speech":
                     result = speech.transcribe(data.get("audio"))
                 elif self.path == "/api/scan-url":
@@ -126,9 +131,9 @@ def handler(library, port):
                 elif self.path == "/api/scan-file":
                     result = scan_file(data.get("name"),data.get("data"))
                 elif self.path == "/api/scan-explain":
-                    result = explain(library.model,data.get("report"))
+                    result = explain(workspace.model,data.get("report"))
                 elif self.path == "/api/action-plan":
-                    result = actions.plan(library.model,data.get("question"))
+                    result = actions.plan(workspace.model,data.get("question"))
                 elif self.path == "/api/action-propose":
                     result = actions.propose(data.get("action"),data.get("entity"))
                 elif self.path == "/api/action-cancel":
@@ -136,7 +141,7 @@ def handler(library, port):
                 elif self.path == "/api/action-execute":
                     result = actions.execute(data.get("token"))
                 else:
-                    result = library.ask(data.get("question"),data.get("semantic",False),data.get("grounded",True))
+                    result = workspace.ask(data.get("question"),data.get("semantic",False),data.get("grounded",True))
                 self.reply(200,result)
             except ValueError as exc:
                 self.reply(400,{"error":str(exc)})
