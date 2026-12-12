@@ -1,6 +1,6 @@
 """Run from the booted guest; no external network or model downloads."""
 import json
-import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -33,10 +33,19 @@ def main():
             else:
                 raise RuntimeError("Desktop failed to start")
             assert b"AstraAdvanced" in request("/ai/advanced.js")
+            assert b"AstraAI" in request("/ai/assistant.js")
+            assert b"astraIcon" in request("/ai/desktop.js")
+            assert b".ai-work" in request("/ai/workspace.css")
+            assert shutil.which("pdftotext"), "Poppler missing"
+            assert json.loads(request("/api/providers"))["profiles"][0]["id"] == "ollama"
             request("/api/ingest",{"name":"boot-test","text":"Astra solar inverter test","semantic":False})
             response = json.loads(request("/api/search",{"question":"inverter","semantic":False}))
             assert response["sources"][0]["name"] == "boot-test"
             assert json.loads(request("/api/documents"))["documents"][0]["name"] == "boot-test"
+            answer = json.loads(request("/api/ask", {
+                "question": "inverter", "source": "boot-test", "extract": True}))
+            assert answer["mode"] == "extract" and "inverter" in answer["answer"]
+            assert "[S1]" in answer["answer"] and answer["sources"][0]["name"] == "boot-test"
             print("ASTRA_BOOT_SMOKE_PASS",flush=True)
         finally:
             proc.terminate()

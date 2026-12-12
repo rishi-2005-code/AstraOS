@@ -9,7 +9,7 @@ if [[ "$(id -u)" != 0 ]]; then
   echo "Run as root in a disposable build VM: sudo bash native/build-live.sh" >&2; exit 1
 fi
 command -v lb >/dev/null || { echo "Install live-build first."; exit 1; }
-build="$(mktemp -d "$root/astra-live.XXXXXX")"
+build="$(mktemp -d "$root/.astra-build.XXXXXX")"
 cd "$build"
 lb config --distribution bookworm --architectures amd64 --binary-images iso-hybrid \
   --archive-areas "main contrib non-free-firmware" --debian-installer live \
@@ -26,13 +26,14 @@ task-xfce-desktop
 lightdm
 chromium
 python3
+poppler-utils
 galculator
 wine
 wine64
 debian-installer-launcher
 PACKAGES
 install -m 0644 "$root/AstraOS.html" config/includes.chroot/opt/astraos/AstraOS.html
-install -m 0644 "$root"/ai/*.py "$root"/ai/*.js config/includes.chroot/opt/astraos/ai/
+install -m 0644 "$root"/ai/*.py "$root"/ai/*.js "$root"/ai/*.css config/includes.chroot/opt/astraos/ai/
 install -m 0755 "$root/native/start-desktop.sh" config/includes.chroot/usr/local/bin/astra-desktop
 install -m 0755 "$root/native/run-windows-app.sh" config/includes.chroot/usr/local/bin/astra-wine
 install -m 0644 "$root/native/astra.desktop" config/includes.chroot/etc/xdg/autostart/astra.desktop
@@ -40,4 +41,12 @@ install -m 0644 "$root/native/boot-smoke.py" config/includes.chroot/opt/astraos/
 install -m 0644 "$root/native/astra-boot-smoke.service" config/includes.chroot/etc/systemd/system/astra-boot-smoke.service
 ln -s ../astra-boot-smoke.service config/includes.chroot/etc/systemd/system/multi-user.target.wants/astra-boot-smoke.service
 lb build
-printf '\nBuild finished. Inspect ISO in %s before testing in an isolated VM.\n' "$build"
+# live-build runs as root inside Docker. Publish only the finished image to
+# the unprivileged VM test runner, keeping the chroot and its mounts private.
+iso="$(find . -maxdepth 1 -type f -name '*.iso' -size +0c -print -quit)"
+[[ -n "$iso" ]] || { echo "live-build produced no ISO" >&2; exit 1; }
+output="$(mktemp -d "$root/astra-live.XXXXXX")"
+mv -- "$iso" "$output/AstraOS-amd64.iso"
+chmod 0644 "$output/AstraOS-amd64.iso"
+chmod 0755 "$output"
+printf '\nBuild finished. Test %s/AstraOS-amd64.iso in an isolated VM.\n' "$output"

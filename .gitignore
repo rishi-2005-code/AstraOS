@@ -6,3 +6,6 @@ __pycache__/
 *.sqlite3-wal
 *.sqlite3-shm
 .env
+.astra-build.*/
+astra-live.*/
+boot-serial.log
