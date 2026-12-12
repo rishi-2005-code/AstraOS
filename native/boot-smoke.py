@@ -46,7 +46,6 @@ def main():
                 "question": "inverter", "source": "boot-test", "extract": True}))
             assert answer["mode"] == "extract" and "inverter" in answer["answer"]
             assert "[S1]" in answer["answer"] and answer["sources"][0]["name"] == "boot-test"
-            print("ASTRA_BOOT_SMOKE_PASS",flush=True)
         finally:
             proc.terminate()
             try:
@@ -56,4 +55,9 @@ def main():
                 proc.wait()
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception:
+        print("ASTRA_BOOT_SMOKE_FAIL", flush=True)
+        raise
+    print("ASTRA_BOOT_SMOKE_PASS", flush=True)

@@ -176,12 +176,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--open", action="store_true", help="Open the desktop in the default browser")
     parser.add_argument("--port",type=int,default=8765)
-    parser.add_argument("--db",default=os.environ.get("ASTRA_DB",str(Path.home()/".astraos"/"knowledge.sqlite3")))
+    parser.add_argument("--db", default=os.environ.get("ASTRA_DB"))
     args = parser.parse_args()
     if not 1024 <= args.port <= 65535:
         parser.error("port must be between 1024 and 65535")
     os.umask(0o077)
-    lib = Library(args.db,Ollama())
+    # A systemd DynamicUser can have neither HOME nor a passwd entry.
+    # Honor an explicit database without trying to resolve the fallback path.
+    if not args.db:
+        try:
+            args.db = Path.home() / ".astraos" / "knowledge.sqlite3"
+        except RuntimeError:
+            parser.error("No home directory. Choose a writable database path with --db or ASTRA_DB.")
+    lib = Library(args.db, Ollama())
     try:
         server = ThreadingHTTPServer(("127.0.0.1", args.port), handler(lib, args.port))
     except OSError as exc:
