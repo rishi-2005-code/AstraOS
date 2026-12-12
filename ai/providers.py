@@ -32,7 +32,7 @@ def model_name(name):
 class Compatible(Ollama):
     """OpenAI-style JSON inference on an explicitly configured local server."""
 
-    label = "Local OpenAI API"
+    label = "OpenAI compatible"
     provider = "openai"
 
     def __init__(self, url):

@@ -16,7 +16,9 @@ from actions import Actions
 
 ROOT = Path(__file__).resolve().parent.parent
 MAX_REQUEST = 6_000_000
-STATIC = {"/":("AstraOS.html","text/html; charset=utf-8"),
+STATIC = {"/ai/workspace.css":("ai/workspace.css","text/css; charset=utf-8"),
+          "/ai/desktop.js":("ai/desktop.js","text/javascript; charset=utf-8"),
+          "/":("AstraOS.html","text/html; charset=utf-8"),
           "/AstraOS.html":("AstraOS.html","text/html; charset=utf-8"),
           "/ai/assistant.js":("ai/assistant.js","text/javascript; charset=utf-8"),
           "/ai/advanced.js":("ai/advanced.js","text/javascript; charset=utf-8")}
