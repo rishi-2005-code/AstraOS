@@ -141,7 +141,11 @@ def handler(library, port):
                 elif self.path == "/api/action-execute":
                     result = actions.execute(data.get("token"))
                 else:
-                    result = workspace.ask(data.get("question"),data.get("semantic",False),data.get("grounded",True))
+                    result = workspace.ask(
+                        data.get("question"), data.get("semantic", False), data.get("grounded", True),
+                        history=data.get("history"), note=data.get("note"), extract=data.get("extract", False))
+                if workspace.retrieval_notice:
+                    result["retrieval_notice"] = workspace.retrieval_notice
                 self.reply(200,result)
             except ValueError as exc:
                 self.reply(400,{"error":str(exc)})
