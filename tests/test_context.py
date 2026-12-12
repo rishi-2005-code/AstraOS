@@ -63,3 +63,29 @@ class ContextTests(unittest.TestCase):
         self.assertIn("keyword", self.lib.retrieval_notice)
         with self.assertRaises(RuntimeError):
             self.lib.ask("Hello", grounded=False)
+
+    def test_overview_samples_both_ends_of_only_one_document(self):
+        self.lib.ingest("long", "A " * 8500 + "Final chapter.")
+        scoped = self.lib.bind(self.model, "long")
+        result = scoped.ask("Overview", overview=True, extract=True, semantic=True)
+        sources = result["sources"]
+        self.assertEqual(len(sources), 8)
+        self.assertEqual({s["name"] for s in sources}, {"long"})
+        self.assertEqual(sources[0]["chunk"], 1)
+        self.assertIn("Final chapter.", sources[-1]["text"])
+        self.assertIn("sampled 8", scoped.retrieval_notice)
+        self.model.chat.assert_not_called()
+        self.model.embed.assert_not_called()
+
+    def test_overview_validates_scope_and_works_without_keyword_overlap(self):
+        scoped = self.lib.bind(self.model, "first")
+        answer = scoped.ask("Summarize", overview=True)
+        self.assertEqual(len(answer["sources"]), 1)
+        self.assertIn("24 volts", self.model.chat.call_args.args[0][-1]["content"])
+        for lib in [self.lib, self.lib.bind(self.model, "missing")]:
+            with self.assertRaises(ValueError):
+                lib.ask("Overview", overview=True)
+        with self.assertRaises(ValueError):
+            scoped.ask("Overview", overview="yes")
+        with self.assertRaises(ValueError):
+            scoped.ask("Overview", overview=True, grounded=False)

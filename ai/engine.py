@@ -287,9 +287,27 @@ class Library:
         return [{"id":f"S{i+1}","name":r[0],"chunk":r[1]+1,"text":r[2],"score":round(s,4)}
                 for i,(s,r) in enumerate(ranked[:max(1,min(k,8))])]
 
-    def ask(self, question, semantic=False, grounded=True, *, history=None, note=None, extract=False):
+    def overview(self):
+        """Sample the whole selected file, including both ends, within a fixed context budget."""
+        if self.source is None:
+            raise ValueError("Select a document for an overview")
+        with self.connect() as db:
+            rows = db.execute("SELECT ordinal,body FROM chunks WHERE source=? ORDER BY ordinal",
+                              (self.source,)).fetchall()
+        if not rows:
+            raise ValueError("This document is no longer indexed")
+        count = min(len(rows), 8)
+        if len(rows) > count:
+            self.retrieval_notice = (
+                f"Overview sampled {count} of {len(rows)} passages. Search for details that may be omitted.")
+        indices = [round(i * (len(rows) - 1) / max(1, count - 1)) for i in range(count)]
+        return [{"id": f"S{i}", "name": self.source, "chunk": rows[j][0] + 1, "text": rows[j][1]}
+                for i, j in enumerate(indices, 1)]
+
+    def ask(self, question, semantic=False, grounded=True, *, history=None, note=None,
+            extract=False, overview=False):
         from context import chat_turns, note_sources, excerpts
-        if type(extract) is not bool or type(semantic) is not bool:
+        if any(type(value) is not bool for value in (extract, semantic, overview)):
             raise ValueError("Invalid retrieval options")
         if not isinstance(question, str) or not question.strip() or len(question) > MAX_QUERY:
             raise ValueError("Invalid question")
@@ -302,13 +320,19 @@ class Library:
         if note is not None and self.source is not None:
             raise ValueError("Choose a note or a document, not both")
         prior = chat_turns(history if history is not None else [])
-        sources = note_sources(note) if note is not None else (
-            self.search(question, semantic and not extract) if grounded else [])
+        if overview:
+            if note is not None or not grounded:
+                raise ValueError("Overview requires a single library document")
+            sources = self.overview()
+        elif note is not None:
+            sources = note_sources(note)
+        else:
+            sources = self.search(question, semantic and not extract) if grounded else []
         if grounded and not sources:
             return {"answer":"No relevant passages found. Import a document or try another question.",
                     "sources":[],"mode":"search","model":None}
         def local_answer(message):
-            return {"answer": excerpts(question, sources), "mode": "extract", "model": None,
+            return {"answer": excerpts("" if overview else question, sources), "mode": "extract", "model": None,
                     "sources": sources, "notice": message}
         if extract:
             return local_answer("Extracted passages. No model was called.")

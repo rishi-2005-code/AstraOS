@@ -150,7 +150,8 @@ def handler(library, port):
                 else:
                     result = workspace.ask(
                         data.get("question"), data.get("semantic", False), data.get("grounded", True),
-                        history=data.get("history"), note=data.get("note"), extract=data.get("extract", False))
+                        history=data.get("history"), note=data.get("note"),
+                        extract=data.get("extract", False), overview=data.get("overview", False))
                 if workspace.retrieval_notice:
                     result["retrieval_notice"] = workspace.retrieval_notice
                 self.reply(200,result)
