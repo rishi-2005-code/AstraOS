@@ -98,3 +98,12 @@ class SearchTests(unittest.TestCase):
             self.lib.ingest("draft", "stale", True)
         self.assertEqual(self.lib.search("newer")[0]["text"], "newer")
         self.assertFalse(self.lib.search("stale"))
+
+    def test_literal_search_respects_punctuation_spacing_and_scope(self):
+        self.lib.ingest("manual", "C++  motor\ndriver")
+        self.lib.ingest("other", "motor C++ driver")
+        hits = self.lib.search("c++ motor driver", semantic=True, phrase=True)
+        self.assertEqual([r["name"] for r in hits], ["manual"])
+        self.assertFalse(self.lib.bind(self.model, "other").search("c++ motor", phrase=True))
+        self.assertFalse(self.lib.search("C# motor", phrase=True))
+        self.model.embed.assert_not_called()

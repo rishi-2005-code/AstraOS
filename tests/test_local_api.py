@@ -111,6 +111,10 @@ class LocalApiTests(unittest.TestCase):
                                        "extract": True})
             self.assertEqual(overview["mode"], "extract")
             self.assertEqual(len(calls), 3)
+            for phrase, matched in [('"motor rating."', True), ('"rating motor"', False)]:
+                result = request("search", {**profile, "question": phrase, "semantic": True})
+                self.assertEqual(bool(result["sources"]), matched)
+            self.assertEqual(len(calls), 3)
 
     def test_note_attachment_never_indexes_or_calls_model_in_excerpt_mode(self):
         with desktop() as (url, calls):

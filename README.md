@@ -35,7 +35,7 @@ For temporary context, select text in **Notepad** and choose **Ask Astra**. An e
 | Ask files | Evidence from one selected document, the whole library, or an attached note. If generation fails, Astra shows cited excerpts. |
 | Overview | Up to eight passages distributed across a selected file, including the beginning and end. A notice reports partial coverage. |
 | Research | A local model plans searches, combines results, drafts an answer and checks it against the retrieved evidence. The selected document limits every search. |
-| Search | Keyword matches, optionally combined with embeddings when **Hybrid** is enabled. |
+| Search | Keyword matches, optionally combined with embeddings when **Hybrid** is enabled. Surround the entire query with straight double quotes to match a literal phrase within a passage, ignoring case and extra whitespace. Quoted search skips embeddings. |
 | Excerpts | Up to three verbatim passages with source IDs. This mode skips model and embedding calls. |
 
 When a model gives a document answer without a matching source label, the desktop shows direct excerpts first. Expand **Review uncited model draft** to inspect the original response. Copy, save, export and voice playback use the excerpts in this case. A matching label only establishes that the passage exists. Always verify that it supports the claim.

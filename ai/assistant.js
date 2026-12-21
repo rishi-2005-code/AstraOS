@@ -395,7 +395,7 @@
             agent: "What should Astra research?",
             overview: "What should the overview focus on?",
             extract: "Find key passages without a model…",
-            search: "Find words or phrases in your library…",
+            search: "Search words or use quotes for \"exact phrases\"…",
           }[current.mode];
       field.value = current.question;
       send.disabled = !!pending || !current.question.trim();

@@ -291,7 +291,7 @@ class Library:
         with self.connect() as db:
             return {"deleted":db.execute("DELETE FROM chunks WHERE source=?",(name,)).rowcount}
 
-    def search(self, query, semantic=False, k=5):
+    def search(self, query, semantic=False, k=5, *, phrase=False):
         if not isinstance(query,str) or not query.strip() or len(query)>MAX_QUERY:
             raise ValueError("Question must contain 1–2,000 characters")
         if not isinstance(semantic,bool):
@@ -301,7 +301,7 @@ class Library:
             # or for embeddings produced by a different model.
             sql = "SELECT source,ordinal,body,"
             params = ()
-            if semantic and self.embedding_id:
+            if semantic and not phrase and self.embedding_id:
                 sql += "CASE WHEN embedding_model=? THEN vector END"
                 params = (self.embedding_id,)
             else:
@@ -311,7 +311,16 @@ class Library:
                 sql += " WHERE source=?"
                 params += (self.source,)
             rows = db.execute(sql + " ORDER BY source,ordinal", params).fetchall()
-        lex = lexical_scores(query,[r[2] for r in rows])
+        if phrase:
+            def normalized(text):
+                return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
+            literal = normalized(query)
+            if not literal:
+                raise ValueError("Enter a nonempty search phrase")
+            lex = [normalized(row[2]).count(literal) for row in rows]
+            semantic = False
+        else:
+            lex = lexical_scores(query, [r[2] for r in rows])
         high = max(lex,default=0) or 1
         qv = None
         compatible = sum(bool(row[3]) for row in rows)

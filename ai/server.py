@@ -128,7 +128,14 @@ def handler(library, port):
                 elif self.path == "/api/delete":
                     result = workspace.delete(data.get("name"))
                 elif self.path == "/api/search":
-                    result = {"sources":workspace.search(data.get("question"),data.get("semantic",False))}
+                    query = data.get("question")
+                    phrase = False
+                    if isinstance(query, str):
+                        query = query.strip()
+                        if len(query) >= 2 and query[0] == query[-1] == '"':
+                            query = query[1:-1]
+                            phrase = True
+                    result = {"sources": workspace.search(query, data.get("semantic", False), phrase=phrase)}
                 elif self.path == "/api/agent":
                     result = research(workspace,data.get("question"),data.get("semantic",False))
                 elif self.path == "/api/vision":
