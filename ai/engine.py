@@ -63,15 +63,25 @@ def cosine(a, b):
     )
 
 def lexical_scores(query, texts):
-    """BM25 with positive IDF; unmatched documents receive zero."""
+    """Compute BM25 using only query term counts and one length per passage."""
     terms = set(words(query))
-    counts = [Counter(words(t)) for t in texts]
+    counts, lengths = [], []
+    frequency = Counter()
+    for text in texts:
+        tokens = words(text)
+        lengths.append(len(tokens))
+        hits = Counter(token for token in tokens if token in terms)
+        counts.append(hits)
+        frequency.update(hits.keys())
     n = len(counts)
-    avg = sum(sum(c.values()) for c in counts) / max(n, 1) or 1
-    idf = {t: math.log(1 + (n - sum(t in c for c in counts) + .5) /
-                       (sum(t in c for c in counts) + .5)) for t in terms}
-    return [sum(idf[t] * c[t] * 2.2 / (c[t] + 1.2 * (.25 + .75 * sum(c.values())/avg))
-                for t in terms if c[t]) for c in counts]
+    average = sum(lengths) / max(n, 1) or 1
+    weights = {term: math.log1p((n - df + .5) / (df + .5)) for term, df in frequency.items()}
+    scores = []
+    for hits, length in zip(counts, lengths):
+        penalty = 1.2 * (.25 + .75 * length / average)
+        scores.append(math.fsum(weights[t] * count * 2.2 / (count + penalty)
+                                for t, count in hits.items()))
+    return scores
 
 def validate_vectors(vectors, count):
     if not isinstance(vectors,list) or len(vectors) != count:

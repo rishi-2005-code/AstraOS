@@ -28,3 +28,18 @@ class SearchTests(unittest.TestCase):
         self.lib.ingest("reading", text)
         for term in ("cafe\u0301", "abc3", "SOLAR_KW"):
             self.assertEqual(self.lib.search(term)[0]["text"], text)
+
+    def test_sparse_bm25_preserves_length_and_document_frequency(self):
+        # Two of three passages contain motor. The mean length is two.
+        scores = lexical_scores("motor motor", ["motor motor", "motor has four poles", ""])
+        weight = math.log(1 + 1.5 / 2.5)
+        self.assertAlmostEqual(scores[0], weight * 4.4 / 3.2)
+        self.assertAlmostEqual(scores[1], weight * 2.2 / 3.1)
+        self.assertEqual(scores[2], 0)
+        self.assertEqual(lexical_scores("x", []), [])
+        self.assertEqual(lexical_scores("?!", ["x", ""]), [0, 0])
+
+    def test_search_is_independent_of_query_order(self):
+        corpus = ["motor solar inverter", "inverter motor motor", "solar"]
+        self.assertEqual(lexical_scores("motor solar inverter", corpus),
+                         lexical_scores("inverter motor solar motor", corpus))
