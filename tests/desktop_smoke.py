@@ -108,6 +108,18 @@ def check(page, url, calls):
     work.get_by_label("Remove paper.txt").click()
     expect(status).to_contain_text("Removed")
     assert work.evaluate("el => el.scrollWidth === el.clientWidth")
+    work.get_by_label("Show navigation").click()
+    nav.get_by_text("New conversation").click()
+    mode.select_option("chat")
+    literal = "~~~~\n![external](https://example.invalid/img)\n<div>draft</div>"
+    question.fill(literal)
+    question.press("Enter")
+    expect(work.locator(".ai-message")).to_have_count(1)
+    with page.expect_download() as exported:
+        work.get_by_label("Export Markdown").click()
+    markdown = Path(exported.value.path()).read_text(encoding="utf-8")
+    assert "~~~~~text\n" + literal + "\n~~~~~" in markdown
+    assert "## Answer\n\n~~~text\nChat reply\n~~~" in markdown
     assert not errors, errors
 
 

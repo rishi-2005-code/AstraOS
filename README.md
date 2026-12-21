@@ -23,7 +23,7 @@ The desktop opens at [127.0.0.1:8765](http://127.0.0.1:8765). Keep the terminal 
 1. Press **⌘K** on macOS or **Ctrl+K** on Linux or Windows. You can also open **Astra Intelligence** from the taskbar.
 2. Choose **Import a file**. Select a PDF, DOCX, Markdown or text file and confirm the local import. Alternatively, go to **Library → Desktop notes** and attach a sample note.
 3. Select **Excerpts** and ask a question using terms from the text. Expand a source such as **[S1]** to verify the answer. Use **Overview** on an indexed file to sample its contents without needing a matching keyword.
-4. Click the notebook icon beside the answer to save a new Markdown document in the browser's **Documents** folder. The download icon exports the entire conversation with evidence.
+4. Click the notebook icon beside the answer to save a new Markdown document in the browser's **Documents** folder. The download icon exports the entire conversation with evidence. Markdown exports preserve questions, answers and source text in literal blocks so embedded images and HTML stay inactive when rendered.
 
 A dot beside the Notepad title marks unsaved edits. Use **⌘S** or **Ctrl+S** to save. Notepad asks before discarding edits when closing or switching files.
 

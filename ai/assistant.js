@@ -176,13 +176,24 @@
       "icon-only",
     );
     function markdown(item) {
+      // Treat pasted HTML, model output and imported Markdown as literal text.
+      // Choose a fence longer than any sequence in that block, including code.
+      function block(value) {
+        let width = 3;
+        for (const match of value.matchAll(/~~~+/g))
+          width = Math.max(width, match[0].length + 1);
+        const fence = "~".repeat(width);
+        return fence + "text\n" + value + "\n" + fence;
+      }
       const sources = (item.sources || []).map(
-        (s) =>
-          "[" + s.id + "] " + s.name + " · chunk " + s.chunk + "\n\n" + s.text,
+        (s) => "### [" + s.id + "] Passage " + s.chunk + "\n\n" +
+          block(s.name + "\n\n" + s.text),
       );
       return [
-        "## " + item.question,
-        item.evidence_preview || item.answer,
+        "## Question",
+        block(item.question),
+        "## Answer",
+        block(item.evidence_preview || item.answer || ""),
         item.evidence_preview &&
           "Only source excerpts were saved. The model draft had no matching citations.",
         item.notice,
