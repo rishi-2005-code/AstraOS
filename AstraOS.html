@@ -802,15 +802,22 @@
           throw Error("Choose a shorter file name without control characters.");
         if (Object.hasOwn(files.Documents, name))
           throw Error("File already exists. Choose another file name.");
-        const updated = {
-          ...files,
-          Documents: { ...files.Documents, [name]: text },
-        };
-        if (!write("files", updated))
-          throw Error("Browser storage full. Export the conversation instead.");
-        files = updated;
+        if (changeFile("Documents", name, text)) return name;
+      }
+      function changeFile(dir, name, text) {
+        const folder = { ...files[dir] };
+        if (text === null) delete folder[name];
+        else Object.defineProperty(folder, name, {
+          value: text, writable: true, configurable: true, enumerable: true,
+        });
+        const next = { ...files, [dir]: folder };
+        if (!write("files", next)) {
+          alert("Could not save changes in this browser. Free space or download the text and try again.");
+          return false;
+        }
+        files = next;
         refreshFiles();
-        return name;
+        return true;
       }
       function tool(label, fn) {
         let b = document.createElement("button");
@@ -862,19 +869,13 @@
                   alert("File already exists");
                   return;
                 }
-                Object.defineProperty(files[dir], n, {
-                  value: "",
-                  writable: true,
-                  enumerable: true,
-                  configurable: true,
-                });
-                write("files", files);
-                draw();
+                changeFile(dir, n, "");
               }),
               tool("Import text", () => {
                 let input = document.createElement("input");
                 input.type = "file";
                 input.accept = "text/*,.txt,.md,.json,.csv";
+                const destination = dir;
                 input.onchange = async () => {
                   let f = input.files[0];
                   if (!f) return;
@@ -882,19 +883,19 @@
                     alert("Maximum file size: 1 MB");
                     return;
                   }
+                  let content;
+                  try {
+                    content = await f.text();
+                  } catch {
+                    alert("Unable to read this file.");
+                    return;
+                  }
                   if (
-                    Object.hasOwn(files[dir], f.name) &&
+                    Object.hasOwn(files[destination], f.name) &&
                     !confirm("Replace existing file?")
                   )
                     return;
-                  Object.defineProperty(files[dir], f.name, {
-                    value: await f.text(),
-                    writable: true,
-                    enumerable: true,
-                    configurable: true,
-                  });
-                  write("files", files);
-                  draw();
+                  changeFile(destination, f.name, content);
                 };
                 input.click();
               }),
@@ -906,9 +907,7 @@
                 b.className = "file";
                 let del = tool("Delete", () => {
                   if (confirm("Delete " + n + "?")) {
-                    delete files[dir][n];
-                    write("files", files);
-                    draw();
+                    changeFile(dir, n, null);
                   }
                 });
                 del.style.fontSize = "11px";
@@ -950,29 +949,15 @@
               openApp("assistant", { note: { name: doc.name, text } });
             }),
             tool("Save", () => {
-              Object.defineProperty(files[doc.dir], doc.name, {
-                value: t.value,
-                writable: true,
-                enumerable: true,
-                configurable: true,
-              });
-              if (!write("files", files))
-                alert("Browser storage is unavailable or full. Use Download.");
-              refreshFiles();
+              changeFile(doc.dir, doc.name, t.value);
             }),
             tool("Save as", () => {
-              let n = prompt("File name", doc.name);
-              if (!n) return;
-              doc = { dir: "Documents", name: n };
-              Object.defineProperty(files.Documents, n, {
-                value: t.value,
-                writable: true,
-                enumerable: true,
-                configurable: true,
-              });
-              write("files", files);
-              load(doc);
-              refreshFiles();
+              const name = prompt("File name", doc.name)?.trim();
+              if (!name) return;
+              if (Object.hasOwn(files.Documents, name) &&
+                  !confirm("Replace " + name + " in Documents?")) return;
+              if (changeFile("Documents", name, t.value))
+                load({ dir: "Documents", name });
             }),
             tool("Download", () => {
               let a = document.createElement("a");

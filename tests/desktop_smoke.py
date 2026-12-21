@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 from test_local_api import desktop
+from notes_smoke import check_notes
 
 
 def check(page, url, calls):
@@ -105,6 +106,7 @@ if __name__ == "__main__":
         browser = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN"))
         try:
             check(browser.new_page(), url, calls)
+            check_notes(browser, url)
             print("AstraOS desktop smoke passed")
         finally:
             browser.close()
