@@ -653,6 +653,7 @@
       });
       $("shutdown").onclick = () => {
         $("start").classList.remove("open");
+        if (windows.notes && !windows.notes.canClose()) return;
         $("power").classList.add("on");
       };
       function clock() {
@@ -764,6 +765,7 @@
         };
         max.onclick = () => el.classList.toggle("max");
         close.onclick = () => {
+          if (w.canClose && !w.canClose()) return;
           w.dispose?.();
           el.remove();
           delete windows[id];
@@ -933,14 +935,44 @@
             '<div class="toolbar"></div><textarea class="notepad" spellcheck="false" aria-label="Text editor"></textarea>';
           let t = w.body.querySelector("textarea"),
             bar = w.body.querySelector(".toolbar");
+          let saved = "";
+          const dirty = () => saved !== t.value;
+          const warn = (event) => {
+            event.preventDefault();
+            event.returnValue = true;
+          };
+          function updateTitle() {
+            w.el.querySelector("strong").textContent =
+              (dirty() ? "• " : "") + doc.name + " — Notepad";
+            if (dirty()) window.addEventListener("beforeunload", warn);
+            else window.removeEventListener("beforeunload", warn);
+          }
+          t.oninput = updateTitle;
+          w.dispose = () => window.removeEventListener("beforeunload", warn);
+          w.canClose = () => !dirty() || confirm("Discard unsaved changes to " + doc.name + "?");
           function load(a) {
             doc = a;
             t.value = Object.hasOwn(files[doc.dir], doc.name)
               ? files[doc.dir][doc.name]
               : "";
-            w.el.querySelector("strong").textContent = doc.name + " — Notepad";
+            saved = t.value;
+            updateTitle();
           }
-          w.load = load;
+          w.load = (next) => {
+            if (dirty() && next.dir === doc.dir && next.name === doc.name) return;
+            if (w.canClose()) load(next);
+          };
+          function save() {
+            if (!changeFile(doc.dir, doc.name, t.value)) return;
+            saved = t.value;
+            updateTitle();
+          }
+          w.el.addEventListener("keydown", (event) => {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+              event.preventDefault();
+              save();
+            }
+          });
           load(doc);
           bar.append(
             tool("✦ Ask Astra", () => {
@@ -948,9 +980,7 @@
                 t.value.slice(t.selectionStart, t.selectionEnd) || t.value;
               openApp("assistant", { note: { name: doc.name, text } });
             }),
-            tool("Save", () => {
-              changeFile(doc.dir, doc.name, t.value);
-            }),
+            tool("Save", save),
             tool("Save as", () => {
               const name = prompt("File name", doc.name)?.trim();
               if (!name) return;

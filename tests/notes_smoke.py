@@ -42,4 +42,14 @@ def check_notes(browser, url):
     notes.get_by_text("Save as", exact=True).click()
     assert "Replace Saved.txt" in dialogs[-1]
     assert page.evaluate("JSON.parse(localStorage['astra.files']).Documents['Saved.txt']") == "Keep this draft"
+    expect(notes.locator("strong")).to_contain_text("• Saved.txt")
+    notes.get_by_role("button", name="Close", exact=True).click()
+    assert "Discard unsaved changes" in dialogs[-1]
+    expect(editor).to_have_value("Different draft")
+    page.locator('#tasks [data-app="files"]').click()
+    files.get_by_text("Welcome.txt", exact=False).click()
+    expect(editor).to_have_value("Different draft")
+    editor.press("Control+s")
+    expect(notes.locator("strong")).to_have_text("Saved.txt — Notepad")
+    assert page.evaluate("JSON.parse(localStorage['astra.files']).Documents['Saved.txt']") == "Different draft"
     page.close()
