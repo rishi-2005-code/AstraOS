@@ -3,7 +3,8 @@ from playwright.sync_api import expect
 
 
 def check_notes(browser, url):
-    page = browser.new_page()
+    context = browser.new_context()
+    page = context.new_page()
     page.set_default_timeout(4000)
     dialogs = []
 
@@ -52,4 +53,26 @@ def check_notes(browser, url):
     editor.press("Control+s")
     expect(notes.locator("strong")).to_have_text("Saved.txt — Notepad")
     assert page.evaluate("JSON.parse(localStorage['astra.files']).Documents['Saved.txt']") == "Different draft"
-    page.close()
+    other = page.context.new_page()
+    other.goto(url)
+    other.evaluate("""() => {
+        const store = JSON.parse(localStorage['astra.files']);
+        store.Documents['Other.txt'] = 'Other tab';
+        localStorage['astra.files'] = JSON.stringify(store);
+    }""")
+    expect(files.get_by_text("Other.txt", exact=False)).to_have_count(1)
+    editor.fill("Local edits")
+    editor.press("Meta+s")
+    assert other.evaluate("JSON.parse(localStorage['astra.files']).Documents['Other.txt']") == "Other tab"
+    other.evaluate("""() => {
+        const store = JSON.parse(localStorage['astra.files']);
+        store.Documents['Saved.txt'] = 'Remote edits';
+        localStorage['astra.files'] = JSON.stringify(store);
+    }""")
+    editor.fill("Unsaved revision")
+    editor.press("Control+s")
+    assert "changed or was removed" in dialogs[-1]
+    expect(editor).to_have_value("Unsaved revision")
+    assert other.evaluate("JSON.parse(localStorage['astra.files']).Documents['Saved.txt']") == "Remote edits"
+    other.close()
+    context.close()

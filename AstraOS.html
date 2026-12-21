@@ -571,7 +571,7 @@
             return false;
           }
         };
-      let files = read("files", {
+      const initialFiles = {
         Documents: {
           "Welcome.txt":
             "Welcome to AstraOS!\nYour virtual documents stay in this browser.",
@@ -579,7 +579,8 @@
         },
         Desktop: {},
         Downloads: {},
-      });
+      };
+      let files = read("files", initialFiles);
       let prefs = read("prefs", { dark: false, wall: "blue" });
       function iconButton(id, cls) {
         let b = document.createElement("button");
@@ -806,13 +807,38 @@
           throw Error("File already exists. Choose another file name.");
         if (changeFile("Documents", name, text)) return name;
       }
-      function changeFile(dir, name, text) {
-        const folder = { ...files[dir] };
+      function fileValue(store, dir, name) {
+        const folder = store[dir];
+        return Object.hasOwn(folder, name) ? folder[name] : undefined;
+      }
+      window.addEventListener("storage", (event) => {
+        if (event.key !== "astra.files" && event.key !== null) return;
+        files = read("files", initialFiles);
+        refreshFiles();
+      });
+      function changeFile(dir, name, text, original) {
+        // Merge unrelated edits from other tabs. An open editor must compare
+        // against the text it loaded, even if Explorer already refreshed.
+        const expected = original ? original.value : fileValue(files, dir, name);
+        let latest;
+        try {
+          latest = JSON.parse(localStorage.getItem("astra.files")) ?? initialFiles;
+          if (fileValue(latest, dir, name) !== expected) {
+            files = latest;
+            refreshFiles();
+            alert("This file changed or was removed. Use Save as with another name to keep your edits.");
+            return false;
+          }
+        } catch {
+          alert("Cannot read the latest files. Download your text before reloading.");
+          return false;
+        }
+        const folder = { ...latest[dir] };
         if (text === null) delete folder[name];
         else Object.defineProperty(folder, name, {
           value: text, writable: true, configurable: true, enumerable: true,
         });
-        const next = { ...files, [dir]: folder };
+        const next = { ...latest, [dir]: folder };
         if (!write("files", next)) {
           alert("Could not save changes in this browser. Free space or download the text and try again.");
           return false;
@@ -936,6 +962,7 @@
           let t = w.body.querySelector("textarea"),
             bar = w.body.querySelector(".toolbar");
           let saved = "";
+          const original = { value: undefined };
           const dirty = () => saved !== t.value;
           const warn = (event) => {
             event.preventDefault();
@@ -952,9 +979,8 @@
           w.canClose = () => !dirty() || confirm("Discard unsaved changes to " + doc.name + "?");
           function load(a) {
             doc = a;
-            t.value = Object.hasOwn(files[doc.dir], doc.name)
-              ? files[doc.dir][doc.name]
-              : "";
+            original.value = fileValue(files, doc.dir, doc.name);
+            t.value = original.value ?? "";
             saved = t.value;
             updateTitle();
           }
@@ -963,7 +989,8 @@
             if (w.canClose()) load(next);
           };
           function save() {
-            if (!changeFile(doc.dir, doc.name, t.value)) return;
+            if (!changeFile(doc.dir, doc.name, t.value, original)) return;
+            original.value = t.value;
             saved = t.value;
             updateTitle();
           }
