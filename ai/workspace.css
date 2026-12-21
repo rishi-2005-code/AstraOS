@@ -837,3 +837,15 @@
 .command-result small {
   display: block;
 }
+
+.ai-file-filter {
+  width: 100%;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 10px 12px;
+  color: var(--text);
+  border-radius: 9px;
+}
+.ai-file-filter::placeholder {
+  color: var(--muted);
+}

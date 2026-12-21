@@ -789,12 +789,42 @@
           "icon-only",
         ),
       );
-      wrap.append(bar);
-      wrap.append(el("h3", null, "Indexed files · " + documents.length));
-      if (!documents.length)
-        wrap.append(
-          el("p", "ai-blank", "Import a file or choose a desktop note below."),
-        );
+      const filter = el("input", "ai-file-filter");
+      filter.type = "search";
+      filter.placeholder = "Filter files and notes by name";
+      filter.setAttribute("aria-label", filter.placeholder);
+      const indexed = el("h3"), notes = el("h3");
+      const empty = el("p", "ai-blank");
+      const rows = [];
+      const normalize = (value) => value.normalize("NFKC").toLowerCase();
+      function addRow(line, name, group) {
+        rows.push({line, key: normalize(name), group});
+        wrap.append(line);
+      }
+      function applyFilter() {
+        const term = normalize(filter.value.trim());
+        let filesFound = 0, notesFound = 0;
+        for (const row of rows) {
+          row.line.hidden = !row.key.includes(term);
+          if (!row.line.hidden) {
+            if (row.group === indexed) filesFound++;
+            else notesFound++;
+          }
+        }
+        indexed.textContent = "Indexed files · " + filesFound;
+        notes.textContent = "Desktop notes · " + notesFound;
+        empty.hidden = !!(filesFound || (term && notesFound));
+        empty.textContent = term ? "No matching files or notes." :
+          "Import a file or choose a desktop note below.";
+      }
+      filter.oninput = applyFilter;
+      filter.onkeydown = (event) => {
+        if (event.key === "Escape") {
+          filter.value = "";
+          applyFilter();
+        }
+      };
+      wrap.append(bar, filter, indexed, empty);
       for (const doc of documents) {
         const line = el("div", "ai-doc"),
           name = el("div");
@@ -843,9 +873,9 @@
           button("Reindex " + doc.name, "refresh", update, "icon-only"),
           button("Remove " + doc.name, "trash", remove, "icon-only"),
         );
-        wrap.append(line);
+        addRow(line, doc.name, indexed);
       }
-      wrap.append(el("h3", null, "Desktop notes"));
+      wrap.append(notes);
       for (const [dir, files] of Object.entries(desktopFiles())) {
         for (const [name, text] of Object.entries(files)) {
           if (typeof text !== "string") continue;
@@ -859,9 +889,10 @@
             ),
             button("Index", null, () => importOne(path, { text })),
           );
-          wrap.append(line);
+          addRow(line, path, notes);
         }
       }
+      applyFilter();
     }
     function drawModels() {
       const wrap = section(
