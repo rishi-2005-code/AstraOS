@@ -43,3 +43,18 @@ class SearchTests(unittest.TestCase):
         corpus = ["motor solar inverter", "inverter motor motor", "solar"]
         self.assertEqual(lexical_scores("motor solar inverter", corpus),
                          lexical_scores("inverter motor solar motor", corpus))
+
+    def test_cosine_remains_bounded_at_extreme_scales(self):
+        for scale in (1e-300, 1e308):
+            self.assertAlmostEqual(cosine([scale, scale], [1, 1]), 1)
+            self.assertAlmostEqual(cosine([scale, scale], [-scale, -scale]), -1)
+            self.assertAlmostEqual(cosine([scale, scale], [scale, -scale]), 0)
+
+    def test_zero_embeddings_do_not_replace_working_documents(self):
+        self.lib.ingest("power", "previous version")
+        self.model.embed.return_value = [[0, 0]]
+        with self.assertRaises(RuntimeError):
+            self.lib.ingest("power", "replacement", semantic=True)
+        self.assertTrue(self.lib.search("previous"))
+        with self.assertRaises(RuntimeError):
+            validate_vectors([[True, 0]], 1)

@@ -58,9 +58,15 @@ def chunk_text(text, size=1000, overlap=150):
 def cosine(a, b):
     if not a or not b or len(a) != len(b):
         return 0.0
-    return sum(x*y for x, y in zip(a, b)) / (
-        math.sqrt(sum(x*x for x in a)) * math.sqrt(sum(y*y for y in b)) or 1
-    )
+    # Normalizing by the largest component prevents overflow in the dot
+    # product and underflow when an embedding provider returns tiny values.
+    left, right = max(map(abs, a)), max(map(abs, b))
+    if not left or not right:
+        return 0.0
+    x = [v / left for v in a]
+    y = [v / right for v in b]
+    value = math.fsum(i * j for i, j in zip(x, y)) / (math.hypot(*x) * math.hypot(*y))
+    return min(1.0, max(-1.0, value))
 
 def lexical_scores(query, texts):
     """Compute BM25 using only query term counts and one length per passage."""
@@ -94,7 +100,7 @@ def validate_vectors(vectors, count):
             valid = all(type(x) in (int,float) and math.isfinite(x) for x in v)
         except OverflowError:
             valid = False
-        if not valid:
+        if not valid or not any(v):
             raise RuntimeError("Invalid embedding response")
         width = len(v)
     return vectors
