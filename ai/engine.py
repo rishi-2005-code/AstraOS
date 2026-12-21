@@ -284,16 +284,29 @@ class Library:
         if not isinstance(semantic,bool):
             raise ValueError("semantic must be true or false")
         with self.connect() as db:
-            sql = "SELECT source,ordinal,body,vector,embedding_model FROM chunks"
+            # Do not copy unrelated vector JSON into Python for keyword searches
+            # or for embeddings produced by a different model.
+            sql = "SELECT source,ordinal,body,"
             params = ()
+            if semantic and self.embedding_id:
+                sql += "CASE WHEN embedding_model=? THEN vector END"
+                params = (self.embedding_id,)
+            else:
+                sql += "NULL"
+            sql += " FROM chunks"
             if self.source is not None:
                 sql += " WHERE source=?"
-                params = (self.source,)
+                params += (self.source,)
             rows = db.execute(sql + " ORDER BY source,ordinal", params).fetchall()
         lex = lexical_scores(query,[r[2] for r in rows])
         high = max(lex,default=0) or 1
         qv = None
-        if semantic and any(r[3] and r[4]==self.embedding_id for r in rows):
+        compatible = sum(bool(row[3]) for row in rows)
+        if semantic and compatible:
+            if compatible != len(rows):
+                self.retrieval_notice = (
+                    f"Hybrid search covers {compatible} of {len(rows)} passages. "
+                    "Other passages use keywords until reindexed.")
             try:
                 qv = validate_vectors(self.model.embed([query]), 1)[0]
             except RuntimeError:
@@ -303,7 +316,7 @@ class Library:
         ranked = []
         for r,l in zip(rows,lex):
             v = 0
-            if qv and r[3] and r[4] == self.embedding_id:
+            if qv and r[3]:
                 try:
                     candidate = validate_vectors([json.loads(r[3])], 1)[0]
                     if len(candidate) != len(qv):

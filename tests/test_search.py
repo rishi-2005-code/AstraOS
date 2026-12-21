@@ -58,3 +58,23 @@ class SearchTests(unittest.TestCase):
         self.assertTrue(self.lib.search("previous"))
         with self.assertRaises(RuntimeError):
             validate_vectors([[True, 0]], 1)
+
+    def test_partial_coverage_keeps_keyword_matches_and_reports_scope(self):
+        self.model.embed.return_value = [[1, 0]]
+        self.lib.ingest("solar", "panels", semantic=True)
+        self.lib.ingest("backup", "reserve battery")
+        hits = self.lib.search("battery", semantic=True)
+        self.assertEqual({s["name"] for s in hits}, {"solar", "backup"})
+        self.assertIn("1 of 2", self.lib.retrieval_notice)
+        scoped = self.lib.bind(self.model, "solar")
+        self.assertEqual(scoped.search("generation", True)[0]["name"], "solar")
+        self.assertIsNone(scoped.retrieval_notice)
+
+    def test_incompatible_or_disabled_vectors_never_leave_sqlite(self):
+        self.lib.ingest("solar", "panels")
+        # Invalid UTF-8 would make SQLite raise if this column were fetched.
+        with self.lib.connect() as db:
+            db.execute("UPDATE chunks SET vector=CAST(x'FF' AS TEXT), embedding_model='other'")
+        for semantic in [True, False]:
+            self.assertEqual(self.lib.search("panels", semantic)[0]["name"], "solar")
+        self.model.embed.assert_not_called()
