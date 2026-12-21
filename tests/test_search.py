@@ -78,3 +78,23 @@ class SearchTests(unittest.TestCase):
         for semantic in [True, False]:
             self.assertEqual(self.lib.search("panels", semantic)[0]["name"], "solar")
         self.model.embed.assert_not_called()
+
+    def test_delayed_import_cannot_resurrect_a_deleted_file(self):
+        self.lib.ingest("draft", "old")
+        def delete_during_inference(batch):
+            self.lib.delete("draft")
+            return [[1]]
+        self.model.embed.side_effect = delete_during_inference
+        with self.assertRaisesRegex(ValueError, "changed during import"):
+            self.lib.ingest("draft", "stale", True)
+        self.assertEqual(self.lib.list(), [])
+
+    def test_slow_first_import_must_not_overwrite_a_faster_import(self):
+        def save_during_inference(batch):
+            self.lib.ingest("draft", "newer")
+            return [[1]]
+        self.model.embed.side_effect = save_during_inference
+        with self.assertRaisesRegex(ValueError, "changed during import"):
+            self.lib.ingest("draft", "stale", True)
+        self.assertEqual(self.lib.search("newer")[0]["text"], "newer")
+        self.assertFalse(self.lib.search("stale"))

@@ -220,9 +220,17 @@ class Library:
         if not isinstance(semantic, bool):
             raise ValueError("semantic must be true or false")
         parts = chunk_text(text)
-        vectors = self._embed_parts(parts) if semantic else []
+        vectors = []
+        if semantic:
+            # A slow model call must not overwrite a newer import or undo a
+            # deletion. Read only this document and release the lock before I/O.
+            with self.connect() as db:
+                before = self._snapshot(db, name)
+            vectors = self._embed_parts(parts)
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            if semantic and before != self._snapshot(db, name):
+                raise ValueError("Document changed during import. Refresh and retry.")
             count = db.execute("SELECT count(*) FROM chunks WHERE source != ?",(name,)).fetchone()[0]
             if count + len(parts) > MAX_CHUNKS:
                 raise ValueError("Knowledge base limit reached; remove documents first")
@@ -248,19 +256,24 @@ class Library:
                 vectors.append(vector)
         return vectors
 
+    @staticmethod
+    def _snapshot(db, name):
+        return db.execute(
+            "SELECT ordinal, body, embedding_model, vector FROM chunks WHERE source=? ORDER BY ordinal",
+            (name,)).fetchall()
+
     def reindex(self, name):
         """Refresh embeddings without needing the original upload or holding a write lock during inference."""
         if not isinstance(name, str) or not name:
             raise ValueError("Choose a document")
-        query = "SELECT ordinal, body, embedding_model, vector FROM chunks WHERE source=? ORDER BY ordinal"
         with self.connect() as db:
-            rows = db.execute(query, (name,)).fetchall()
+            rows = self._snapshot(db, name)
         if not rows:
             raise ValueError("Document no longer exists")
         vectors = self._embed_parts([row[1] for row in rows])
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            if db.execute(query, (name,)).fetchall() != rows:
+            if self._snapshot(db, name) != rows:
                 raise ValueError("Document changed during indexing. Refresh and retry.")
             db.executemany("UPDATE chunks SET vector=?, embedding_model=? WHERE source=? AND ordinal=?",
                            ((json.dumps(vector), self.embedding_id, name, row[0])
