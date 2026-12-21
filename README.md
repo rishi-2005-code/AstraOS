@@ -25,6 +25,8 @@ The desktop opens at [127.0.0.1:8765](http://127.0.0.1:8765). Keep the terminal 
 3. Select **Excerpts** and ask a question using terms from the text. Expand a source such as **[S1]** to verify the answer. Use **Overview** on an indexed file to sample its contents without needing a matching keyword.
 4. Click the notebook icon beside the answer to save a new Markdown document in the browser's **Documents** folder. The download icon exports the entire conversation with evidence. Markdown exports preserve questions, answers and source text in literal blocks so embedded images and HTML stay inactive when rendered.
 
+In Notepad, **⌘F** or **Ctrl+F** finds literal text. **Enter** and **Shift+Enter** cycle through matches. Press **Escape** to keep the match selected, then choose **Ask Astra** to attach it.
+
 A dot beside the Notepad title marks unsaved edits. Use **⌘S** or **Ctrl+S** to save. Notepad asks before discarding edits when closing or switching files.
 
 For temporary context, select text in **Notepad** and choose **Ask Astra**. An empty selection attaches the entire note, up to 12,000 characters. **Ask Astra** in File Explorer works on the saved version. Neither route adds the text to the index. Choose **Index** in the library to keep a searchable copy.

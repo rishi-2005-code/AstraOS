@@ -974,11 +974,76 @@
             if (dirty()) window.addEventListener("beforeunload", warn);
             else window.removeEventListener("beforeunload", warn);
           }
-          t.oninput = updateTitle;
+          const finder = document.createElement("div");
+          finder.className = "toolbar note-find";
+          finder.hidden = true;
+          const query = document.createElement("input");
+          query.type = "search";
+          query.placeholder = "Find in note";
+          query.setAttribute("aria-label", query.placeholder);
+          const count = document.createElement("span");
+          count.setAttribute("role", "status");
+          let matches = [], current = -1;
+          function move(step) {
+            if (!matches.length) {
+              count.textContent = query.value ? "No matches" : "";
+              return;
+            }
+            current = (current + step + matches.length) % matches.length;
+            const start = matches[current];
+            t.setSelectionRange(start, start + query.value.length);
+            count.textContent = (current + 1) + " of " + matches.length;
+          }
+          function find() {
+            current = -1;
+            matches = [];
+            if (query.value) {
+              const literal = query.value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+              for (const match of t.value.matchAll(new RegExp(literal, "giu")))
+                matches.push(match.index);
+            }
+            if (!matches.length) t.setSelectionRange(t.selectionStart, t.selectionStart);
+            move(1);
+          }
+          function openFinder() {
+            const selection = t.value.slice(t.selectionStart, t.selectionEnd);
+            if (selection && !selection.includes("\n")) query.value = selection;
+            finder.hidden = false;
+            query.focus();
+            query.select();
+            find();
+          }
+          function closeFinder() {
+            finder.hidden = true;
+            matches = [];
+            t.focus();
+          }
+          finder.append(query, count, tool("Previous", () => move(-1)),
+            tool("Next", () => move(1)), tool("Done", closeFinder));
+          t.before(finder);
+          query.oninput = find;
+          query.onkeydown = (event) => {
+            if (event.key === "Enter" && !event.isComposing) {
+              event.preventDefault();
+              move(event.shiftKey ? -1 : 1);
+            }
+          };
+          t.oninput = () => {
+            updateTitle();
+            if (!finder.hidden) {
+              // Typing replaces the selection. Keep the new caret position.
+              const caret = t.selectionStart;
+              find();
+              t.setSelectionRange(caret, caret);
+            }
+          };
           w.dispose = () => window.removeEventListener("beforeunload", warn);
           w.canClose = () => !dirty() || confirm("Discard unsaved changes to " + doc.name + "?");
           function load(a) {
             doc = a;
+            finder.hidden = true;
+            query.value = "";
+            matches = [];
             original.value = fileValue(files, doc.dir, doc.name);
             t.value = original.value ?? "";
             saved = t.value;
@@ -995,7 +1060,13 @@
             updateTitle();
           }
           w.el.addEventListener("keydown", (event) => {
-            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+              event.preventDefault();
+              openFinder();
+            } else if (!finder.hidden && event.key === "Escape") {
+              event.preventDefault();
+              closeFinder();
+            } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
               event.preventDefault();
               save();
             }
@@ -1007,6 +1078,7 @@
                 t.value.slice(t.selectionStart, t.selectionEnd) || t.value;
               openApp("assistant", { note: { name: doc.name, text } });
             }),
+            tool("Find", openFinder),
             tool("Save", save),
             tool("Save as", () => {
               const name = prompt("File name", doc.name)?.trim();

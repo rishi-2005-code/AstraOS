@@ -849,3 +849,32 @@
 .ai-file-filter::placeholder {
   color: var(--muted);
 }
+
+.window[data-app="notes"] .content {
+  display: flex;
+  flex-direction: column;
+}
+.window[data-app="notes"] .notepad {
+  height: auto;
+  flex: 1;
+}
+.note-find[hidden] {
+  display: none;
+}
+.note-find input {
+  min-width: 90px;
+  flex: 1;
+  padding: 7px 10px;
+  border: 1px solid #9eabc388;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+}
+.note-find span {
+  font-size: 12px;
+  min-width: 60px;
+}
+.notepad::selection {
+  color: #191e39;
+  background: #c7d8ff;
+}
