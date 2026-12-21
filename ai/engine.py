@@ -5,6 +5,7 @@ import math
 import os
 import re
 import sqlite3
+import unicodedata
 import urllib.error
 import urllib.request
 from collections import Counter
@@ -17,7 +18,22 @@ MAX_QUERY = 2000
 TOKEN = re.compile(r"\w+", re.UNICODE)
 
 def words(text):
-    return TOKEN.findall(text.casefold())
+    value = unicodedata.normalize("NFKC", text).casefold()
+    if value.isascii():
+        return TOKEN.findall(value)
+    # Python's \w omits vowel signs and viramas. Keep marks with their base.
+    tokens = []
+    start = None
+    for i, char in enumerate(value):
+        if char.isalnum() or char == "_":
+            if start is None:
+                start = i
+        elif start is not None and not unicodedata.category(char).startswith("M"):
+            tokens.append(value[start:i])
+            start = None
+    if start is not None:
+        tokens.append(value[start:])
+    return tokens
 
 def chunk_text(text, size=1000, overlap=150):
     if not 0 <= overlap < size:
