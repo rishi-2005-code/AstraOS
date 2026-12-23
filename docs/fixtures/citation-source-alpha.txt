@@ -1,0 +1,7 @@
+AstraOS offline citation test fixture — fictional reference notes.
+
+The fictional Project Juniper battery has a nominal capacity of 42 test units. The corresponding laboratory identifier is juniper-alpha-42.
+
+The fictional Project Cedar sensor has a nominal calibration offset of minus 7 test units. The corresponding laboratory identifier is cedar-beta-07.
+
+These intentionally invented values are not engineering specifications. Search for juniper-alpha-42 or cedar-beta-07 separately and check that the returned excerpt corresponds to the correct paragraph. Search for an absent identifier such as willow-gamma-99 and check that the system does not invent supporting text.
