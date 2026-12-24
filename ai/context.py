@@ -38,7 +38,7 @@ def excerpts(question, sources):
     candidates = []
     seen = set()
     for source in sources:
-        for sentence in re.split(r"(?<=[.!?。！？])\s+|[\r\n]+", source["text"]):
+        for sentence in re.split(r"(?<=[.!?])\s+|(?<=[。！？।॥])(?=[^。！？।॥])|[\r\n]+", source["text"]):
             sentence = sentence.strip()
             key = " ".join(sentence.casefold().split())
             if key and key not in seen:
