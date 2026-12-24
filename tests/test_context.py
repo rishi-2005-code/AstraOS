@@ -113,3 +113,22 @@ class ContextTests(unittest.TestCase):
         self.assertIn("24 volts. [S1]", result["answer"])
         self.assertIn("Writer unavailable", result["trace"])
         self.assertNotIn("Reviewer", result["trace"])
+
+
+class RetrievalNotices(unittest.TestCase):
+    def test_notice_lasts_for_one_request(self):
+        with tempfile.TemporaryDirectory() as folder:
+            model = Mock(embedding_id="local")
+            library = Library(Path(folder) / "db", model)
+            library.ingest("memo", "solar panel")
+            library = library.bind(model, "memo")
+            for operation in (lambda: library.search("solar"), library.overview):
+                library.search("solar", semantic=True)
+                self.assertIsNotNone(library.retrieval_notice)
+                operation()
+                self.assertIsNone(library.retrieval_notice)
+
+            library = library.bind(model)
+            library.search("solar", semantic=True)
+            library.ask("draft", extract=True, note={"name": "new", "text": "draft"})
+            self.assertIsNone(library.retrieval_notice)

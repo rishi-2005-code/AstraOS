@@ -292,6 +292,7 @@ class Library:
             return {"deleted":db.execute("DELETE FROM chunks WHERE source=?",(name,)).rowcount}
 
     def search(self, query, semantic=False, k=5, *, phrase=False):
+        self.retrieval_notice = None
         if not isinstance(query,str) or not query.strip() or len(query)>MAX_QUERY:
             raise ValueError("Question must contain 1–2,000 characters")
         if not isinstance(semantic,bool):
@@ -356,6 +357,7 @@ class Library:
 
     def overview(self):
         """Sample the whole selected file, including both ends, within a fixed context budget."""
+        self.retrieval_notice = None
         if self.source is None:
             raise ValueError("Select a document for an overview")
         with self.connect() as db:
@@ -373,6 +375,7 @@ class Library:
 
     def ask(self, question, semantic=False, grounded=True, *, history=None, note=None,
             extract=False, overview=False):
+        self.retrieval_notice = None
         from context import chat_turns, note_sources, excerpts, check_citations
         if any(type(value) is not bool for value in (extract, semantic, overview)):
             raise ValueError("Invalid retrieval options")
