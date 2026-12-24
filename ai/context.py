@@ -33,6 +33,20 @@ def note_sources(note):
             for i, part in enumerate(chunk_text(text, 2000, 0), 1)]
 
 
+def _preview(sentence, terms, limit=500):
+    """Keep a matching token visible without changing the source spelling."""
+    if len(sentence) <= limit:
+        return sentence
+    start = 0
+    if terms and not terms.intersection(words(sentence[:limit])):
+        for match in re.finditer(r"\S+", sentence):
+            if terms.intersection(words(match[0])):
+                start = min(max(0, match.start() - limit // 3), len(sentence) - limit)
+                break
+    end = start + limit
+    return ("…" if start else "") + sentence[start:end] + ("…" if end < len(sentence) else "")
+
+
 def excerpts(question, sources):
     """Pick up to three verbatim sentences, keeping each original source ID."""
     candidates = []
@@ -57,10 +71,11 @@ def excerpts(question, sources):
     ranking = sorted(range(len(texts)), key=lambda i: (scores[i], salience(i)), reverse=True)
     if scores[ranking[0]]:
         ranking = [i for i in ranking if scores[i]]
+    terms = set(words(question))
     lines = []
     for i in sorted(ranking[:3]):
         sentence, sid = candidates[i]
-        lines.append("• " + sentence[:500] + ("…" if len(sentence) > 500 else "") + f" [{sid}]")
+        lines.append("• " + _preview(sentence, terms) + f" [{sid}]")
     return "\n".join(lines)
 
 

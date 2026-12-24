@@ -19,3 +19,16 @@ class ExcerptBoundaries(unittest.TestCase):
         ]:
             with self.subTest(query=query):
                 self.assertEqual(self.extract(query, body), f"• {expected} [S3]")
+
+    def test_tail_match_stays_visible_with_original_spelling_and_source_id(self):
+        body = "reading " * 92 + "ＣＡＦÉ target " + "more " * 80
+        result = self.extract("café", body)
+        self.assertIn("ＣＡＦÉ target", result)
+        self.assertTrue(result.startswith("• …"))
+        self.assertTrue(result.endswith("… [S3]"))
+        self.assertIn(result[3:-6], body)
+
+    def test_initial_match_and_summary_keep_the_opening(self):
+        body = "first " + "middle " * 120
+        for query in ("first", "summarise"):
+            self.assertEqual(self.extract(query, body), "• " + body[:500] + "… [S3]")
