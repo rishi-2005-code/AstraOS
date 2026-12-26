@@ -1,0 +1,13 @@
+set 7 Open Notepad
+set 9 Open Settings
+set 7 Open Terminal
+set 4 Search Library
+set 6 Save Note
+find op
+hit OPEN TERMINAL
+find Op
+del Open Settings
+find open
+set 20 Open Notepad
+find
+stats
