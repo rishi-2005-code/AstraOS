@@ -38,6 +38,7 @@ private:
         std::map<unsigned char, std::unique_ptr<Node>> child;
         const Entry* terminal = nullptr;
         std::vector<const Entry*> best;
+        std::size_t matches = 0;
     };
     // Map values have stable addresses. Erase only after repairing every
     // prefix cache that could still hold a pointer to the entry.
@@ -52,8 +53,10 @@ private:
         // A child result below eighth has eight better siblings even before
         // other children compete, so it cannot enter this node's top eight.
         std::vector<const Entry*> candidates;
+        n.matches = n.terminal ? 1 : 0;
         if (n.terminal) candidates.push_back(n.terminal);
         for (const auto& branch : n.child) {
+            n.matches += branch.second->matches;
             const auto& top = branch.second->best;
             candidates.insert(candidates.end(), top.begin(), top.end());
         }
@@ -79,6 +82,16 @@ private:
             }
         }
         rebuild(here);
+    }
+
+    const Node* find_prefix(const std::string& prefix) const {
+        const Node* cursor = &root;
+        for (unsigned char c : key(prefix)) {
+            auto it = cursor->child.find(c);
+            if (it == cursor->child.end()) return nullptr;
+            cursor = it->second.get();
+        }
+        return cursor;
     }
 public:
     Index() = default;
@@ -116,14 +129,15 @@ public:
         return true;
     }
 
+    std::size_t match_count(const std::string& prefix) const {
+        const Node* cursor = find_prefix(prefix);
+        return cursor ? cursor->matches : 0;
+    }
+
     Results suggest(const std::string& prefix, std::size_t k = limit) const {
         if (k > limit) throw std::invalid_argument("at most 8 results");
-        const Node* cursor = &root;
-        for (unsigned char c : key(prefix)) {
-            auto it = cursor->child.find(c);
-            if (it == cursor->child.end()) return {};
-            cursor = it->second.get();
-        }
+        const Node* cursor = find_prefix(prefix);
+        if (!cursor) return {};
         Results out;
         for (auto* match : cursor->best) {
             if (out.size() == k) break;

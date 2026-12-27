@@ -29,6 +29,8 @@ The first tie favours Open Files alphabetically. Selecting Open Terminal raises 
 
 ## Design
 
+For a prefix that matches nine commands, the CLI prints `8 of 9 matches` and shows the highest-ranked eight. Use `Index::match_count(prefix)` for the exact total even if you request fewer suggestions. Each node counts the commands in its subtree, including an exact match at that node. A count query walks only the prefix.
+
 Each trie node caches the best eight entries below it, including its own exact match. Consider an entry ranked ninth under one child. Eight entries from that child alone already beat it, so it cannot rank eighth or higher in the parent. This lets every update rebuild only the changed path, bottom up, without rescanning descendants.
 
 - A map owns the command entries at stable addresses. The trie caches non-owning pointers. Erasure repairs caches and prunes empty nodes before releasing the entry.

@@ -22,6 +22,7 @@ int main() {
     db.set("Open", 3);
     db.set("Open Notes", 3);
     db.set("OPEN", 5);
+    require(db.match_count("oPEN") == 2 && db.match_count("open ") == 1);
     require(db.suggest("op") == Results{{"OPEN",5},{"Open Notes",3}});
     require(db.suggest("OPEN ") == Results{{"Open Notes",3}});
     require(db.erase("open") && db.erase("Open notes") && db.node_count() == 1);
@@ -36,9 +37,11 @@ int main() {
     }
     try { db.suggest("",9); require(false); } catch (const std::invalid_argument&) {}
     for (int i = 0; i < 10; ++i) db.set("k"+std::to_string(i), i);
+    require(db.match_count("K") == 10 && db.suggest("k").size() == Index::limit);
     db.set("k9", 0);
     require(db.suggest("k").back().first == "k1");
     require(db.erase("k8") && db.suggest("k").back().first == "k0");
+    require(db.match_count("k") == 9 && db.match_count("k8") == 0);
     for (int i = 0; i < 10; ++i) db.erase("k"+std::to_string(i));
 
     std::mt19937 gen(4567);
@@ -60,6 +63,10 @@ int main() {
         auto p = label().substr(0,gen()%9);
         auto k = gen()%9;
         require(db.size() == rows.size());
+        std::size_t total = 0;
+        for (const auto& r : rows)
+            if (r.first.compare(0, p.size(), p) == 0) ++total;
+        require(db.match_count(p) == total && db.match_count("") == rows.size());
         require(db.suggest(p,k) == scan(rows,p,k));
         require(db.suggest(s) == scan(rows,s,8));
     }

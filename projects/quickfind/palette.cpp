@@ -27,7 +27,10 @@ int main() {
                 db.set(arg.substr(end+1), value);
             } else if (verb == "find") {
                 auto rows = db.suggest(arg);
-                std::cout << "[" << arg << "] " << rows.size() << " matches\n";
+                const auto total = db.match_count(arg);
+                std::cout << "[" << arg << "] ";
+                if (rows.size() < total) std::cout << rows.size() << " of ";
+                std::cout << total << " matches\n";
                 for (auto& [label, score] : rows)
                     std::cout << "  " << score << "  " << label << '\n';
             } else if (verb == "hit" || verb == "del") {
