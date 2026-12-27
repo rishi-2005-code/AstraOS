@@ -27,6 +27,10 @@ find
 
 The first tie favours Open Files alphabetically. Selecting Open Terminal raises its score to five. After deleting it, an empty prefix lists all remaining top commands. See [example.txt](example.txt) for a longer replay.
 
+## Rename a command
+
+Use `rename "Open Files" "Browse Files"` to change the label while keeping the usage score. Quote labels that contain spaces. A case-only change updates the display spelling. Renaming to another command's label, including a case variant, fails without overwriting either score. The CLI also reports an unknown source or invalid destination as a line error.
+
 ## Design
 
 For a prefix that matches nine commands, the CLI prints `8 of 9 matches` and shows the highest-ranked eight. Use `Index::match_count(prefix)` for the exact total even if you request fewer suggestions. Each node counts the commands in its subtree, including an exact match at that node. A count query walks only the prefix.

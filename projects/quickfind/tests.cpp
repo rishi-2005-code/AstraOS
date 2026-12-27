@@ -17,7 +17,36 @@ static Results scan(const std::map<std::string, Score>& rows, const std::string&
     return a;
 }
 
+static void test_rename() {
+    Index db;
+    db.set("Open", 8);
+    db.set("Open Log", 9);
+    require(db.select("OPEN"));
+    require(db.rename("open", "Open Terminal"));
+    require(db.suggest("Open") == Results{{"Open Log",9},{"Open Terminal",9}});
+    require(db.rename("open terminal", "OPEN"));
+    const auto nodes = db.node_count();
+    require(db.rename("Open", "open") && db.node_count() == nodes);
+    const Results before{{"open",9},{"Open Log",9}};
+    require(!db.rename("missing", "new"));
+    for (std::string to : {"OPEN LOG", "  ", "bad\nname"}) {
+        try { db.rename("open", to); require(false); } catch (const std::invalid_argument&) {}
+        require(db.suggest("") == before && db.node_count() == nodes);
+    }
+    require(db.rename("open", "Zoom"));
+    require(db.match_count("open") == 1 && db.match_count("z") == 1);
+    require(db.suggest("z") == Results{{"Zoom",9}});
+    require(db.erase("zoom") && db.erase("OPEN LOG") && db.node_count() == 1);
+
+    for (int i = 0; i < 10; ++i) db.set("cmd" + std::to_string(i), 4);
+    require(db.rename("cmd0", "cmdZ"));
+    require(db.suggest("cmd").back().first == "cmd8");
+    require(db.rename("cmd9", "cmd"));
+    require(db.suggest("cmd").front().first == "cmd" && db.match_count("cmd") == 10);
+}
+
 int main() {
+    test_rename();
     Index db;
     db.set("Open", 3);
     db.set("Open Notes", 3);

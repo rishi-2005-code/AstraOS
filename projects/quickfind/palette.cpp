@@ -1,5 +1,6 @@
 #include "quickfind.hpp"
 #include <charconv>
+#include <iomanip>
 #include <iostream>
 #include <sstream>
 
@@ -33,12 +34,18 @@ int main() {
                 std::cout << total << " matches\n";
                 for (auto& [label, score] : rows)
                     std::cout << "  " << score << "  " << label << '\n';
+            } else if (verb == "rename") {
+                std::istringstream names(arg);
+                std::string from, to, extra;
+                if (!(names >> std::quoted(from) >> std::quoted(to)) || names >> extra)
+                    throw std::invalid_argument("rename \"OLD LABEL\" \"NEW LABEL\"");
+                if (!db.rename(from, to)) throw std::invalid_argument("no such command");
             } else if (verb == "hit" || verb == "del") {
                 if (!(verb == "hit" ? db.select(arg) : db.erase(arg)))
                     throw std::invalid_argument("no such command");
             } else if (line == "stats") {
                 std::cout << db.size() << " commands, " << db.node_count() << " nodes\n";
-            } else throw std::invalid_argument("expected set, find, hit, del or stats");
+            } else throw std::invalid_argument("expected set, find, hit, del, rename or stats");
         } catch (const std::exception& e) {
             failed = true;
             std::cerr << "line " << number << ": " << e.what() << '\n';

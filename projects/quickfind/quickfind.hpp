@@ -129,6 +129,24 @@ public:
         return true;
     }
 
+    bool rename(const std::string& from, const std::string& to) {
+        const auto source = entries.find(key(from));
+        if (source == entries.end()) return false;
+        const auto dest = key(to);
+        if (dest == source->first) {
+            // Cached pointers and the normalized ranking key stay valid.
+            source->second.label = to;
+            return true;
+        }
+        if (entries.count(dest))
+            throw std::invalid_argument("destination command already exists");
+        // Validate and insert before pruning the old path. The labels can
+        // share a prefix, or one may be a complete prefix of the other.
+        set(to, source->second.score);
+        erase(from);
+        return true;
+    }
+
     std::size_t match_count(const std::string& prefix) const {
         const Node* cursor = find_prefix(prefix);
         return cursor ? cursor->matches : 0;
